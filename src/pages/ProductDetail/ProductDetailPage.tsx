@@ -313,23 +313,33 @@ export function ProductDetailPage() {
   const [isAskQuestionOpen, setIsAskQuestionOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [zoomedImage, setZoomedImage] = useState<string | null>(null);
-  const [innerZoom, setInnerZoom] = useState(false);
-  const [mousePos, setMousePos] = useState({ x: 50, y: 50 });
-  const [touchScale, setTouchScale] = useState(1);
-  const [touchPan, setTouchPan] = useState({ x: 0, y: 0 });
+  // Unified zoom state: scale + pan offset in px (from centre of viewport)
+  const [zoomScale, setZoomScale] = useState(1);
+  const [zoomPan, setZoomPan] = useState({ x: 0, y: 0 });
+
+  // Touch refs
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartScaleRef = useRef<number>(1);
+  const pinchMidRef = useRef<{ x: number; y: number } | null>(null);
   const panStartRef = useRef<{ x: number; y: number; touchX: number; touchY: number } | null>(null);
   const lastTapTimeRef = useRef<number>(0);
+  const lastTapPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const lastTouchTimeRef = useRef<number>(0);
+  const doubleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const swipeStartX = useRef<number | null>(null);
   const wasPinchingRef = useRef<boolean>(false);
 
+  // Mouse drag-pan state (desktop, when zoomed)
+  const mouseDownRef = useRef<{ panX: number; panY: number; mouseX: number; mouseY: number } | null>(null);
+  const isDraggingRef = useRef(false);
+
   const resetZoomState = () => {
-    setInnerZoom(false);
-    setTouchScale(1);
-    setTouchPan({ x: 0, y: 0 });
+    setZoomScale(1);
+    setZoomPan({ x: 0, y: 0 });
     pinchStartDistRef.current = null;
     panStartRef.current = null;
+    mouseDownRef.current = null;
+    isDraggingRef.current = false;
   };
 
   const closeZoomModal = () => {
@@ -1529,7 +1539,8 @@ export function ProductDetailPage() {
       {/* Premium Zoom Modal with Multi-Touch Pinch & Pan */}
       {zoomedImage && (
         <div 
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-0 sm:p-12 cursor-zoom-out backdrop-blur-md animate-fade-in group/zoommodal select-none touch-none"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-0 sm:p-12 backdrop-blur-md animate-fade-in select-none touch-none"
+          style={{ cursor: zoomScale > 1 ? 'zoom-out' : 'zoom-in' }}
           onClick={closeZoomModal}
         >
           {(() => {
@@ -1539,7 +1550,7 @@ export function ProductDetailPage() {
             
             return (
               <>
-                {hasPrev && !innerZoom && touchScale === 1 && (
+                {hasPrev && zoomScale === 1 && (
                   <button
                     onClick={(e) => { e.stopPropagation(); setZoomedImage(displayedImages[currentIndex - 1]); resetZoomState(); }}
                     className="flex absolute left-2 sm:left-8 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 bg-black/60 hover:bg-white hover:text-black text-white rounded-full items-center justify-center transition-all duration-300 backdrop-blur-md border border-white/20 cursor-pointer hover:scale-110 z-[110]"
@@ -1548,7 +1559,7 @@ export function ProductDetailPage() {
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 18l-6-6 6-6"/></svg>
                   </button>
                 )}
-                {hasNext && !innerZoom && touchScale === 1 && (
+                {hasNext && zoomScale === 1 && (
                   <button
                     onClick={(e) => { e.stopPropagation(); setZoomedImage(displayedImages[currentIndex + 1]); resetZoomState(); }}
                     className="flex absolute right-2 sm:right-8 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 bg-black/60 hover:bg-white hover:text-black text-white rounded-full items-center justify-center transition-all duration-300 backdrop-blur-md border border-white/20 cursor-pointer hover:scale-110 z-[110]"
@@ -1562,89 +1573,161 @@ export function ProductDetailPage() {
           })()}
           <div 
             className="relative w-full h-full flex items-center justify-center overflow-hidden rounded-none sm:rounded-xl shadow-none sm:shadow-[0_0_50px_rgba(0,0,0,0.3)] bg-transparent sm:bg-black/20 select-none touch-none"
-            onClick={(e) => {
-               e.stopPropagation(); 
-            }}
+            onClick={(e) => { e.stopPropagation(); }}
             onDoubleClick={(e) => {
-               if (isVideo(zoomedImage)) return;
-               e.stopPropagation(); 
-               const rect = e.currentTarget.getBoundingClientRect();
-               const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
-               const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
-               setMousePos({ x, y });
-               if (touchScale > 1 || innerZoom) {
-                 resetZoomState();
-               } else {
-                 setTouchScale(2.5);
-               }
+              if (isVideo(zoomedImage)) return;
+              e.stopPropagation();
+              // Prevent synthetic dblclick from undoing the touch double-tap zoom
+              if (Date.now() - lastTouchTimeRef.current < 500) return;
+              
+              if (zoomScale > 1) {
+                // Zoom OUT
+                setZoomScale(1);
+                setZoomPan({ x: 0, y: 0 });
+                mouseDownRef.current = null;
+                isDraggingRef.current = false;
+              } else {
+                // Zoom IN at exact cursor position using pure translation
+                const rect = e.currentTarget.getBoundingClientRect();
+                const centerX = rect.left + rect.width / 2;
+                const centerY = rect.top + rect.height / 2;
+                const dx = e.clientX - centerX;
+                const dy = e.clientY - centerY;
+                const targetScale = 2.5;
+                setZoomScale(targetScale);
+                setZoomPan({ x: dx * (1 - targetScale), y: dy * (1 - targetScale) });
+              }
             }}
             onTouchStart={(e) => {
+              if (isVideo(zoomedImage)) return;
               if (e.touches.length === 2) {
+                // Pinch start
                 wasPinchingRef.current = true;
-                // Clear swipeStartX so finger lift after pinch never triggers image navigation
                 swipeStartX.current = null;
-                panStartRef.current = null;
+                if (doubleTapTimerRef.current) { clearTimeout(doubleTapTimerRef.current); doubleTapTimerRef.current = null; }
                 const dist = Math.hypot(
                   e.touches[0].clientX - e.touches[1].clientX,
                   e.touches[0].clientY - e.touches[1].clientY
                 );
                 pinchStartDistRef.current = dist;
-                pinchStartScaleRef.current = touchScale;
-              } else if (e.touches.length === 1) {
-                const now = Date.now();
-                if (now - lastTapTimeRef.current < 300) {
-                  // Double-tap toggle zoom
-                  if (touchScale > 1 || innerZoom) {
-                    resetZoomState();
-                  } else {
-                    setTouchScale(2.5);
-                  }
-                  lastTapTimeRef.current = 0;
-                  return;
-                }
-                lastTapTimeRef.current = now;
-
-                swipeStartX.current = e.touches[0].clientX;
+                pinchStartScaleRef.current = zoomScale;
+                const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+                const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                pinchMidRef.current = { x: midX, y: midY };
                 panStartRef.current = {
-                  x: touchPan.x,
-                  y: touchPan.y,
-                  touchX: e.touches[0].clientX,
-                  touchY: e.touches[0].clientY
+                  x: zoomPan.x,
+                  y: zoomPan.y,
+                  touchX: midX,
+                  touchY: midY
+                };
+              } else if (e.touches.length === 1) {
+                // Single touch — set up for pan/swipe tracking
+                const touch = e.touches[0];
+                swipeStartX.current = touch.clientX;
+                panStartRef.current = {
+                  x: zoomPan.x,
+                  y: zoomPan.y,
+                  touchX: touch.clientX,
+                  touchY: touch.clientY
                 };
               }
             }}
             onTouchMove={(e) => {
-              if (e.touches.length === 2 && pinchStartDistRef.current !== null) {
+              if (isVideo(zoomedImage)) return;
+              if (e.touches.length === 2 && pinchStartDistRef.current !== null && panStartRef.current !== null && pinchMidRef.current !== null) {
                 if (e.cancelable) e.preventDefault();
                 const currentDist = Math.hypot(
                   e.touches[0].clientX - e.touches[1].clientX,
                   e.touches[0].clientY - e.touches[1].clientY
                 );
                 const ratio = currentDist / pinchStartDistRef.current;
-                const newScale = Math.max(1, Math.min(4, pinchStartScaleRef.current * ratio));
-                setTouchScale(newScale);
-                if (newScale === 1) setTouchPan({ x: 0, y: 0 });
-              } else if (e.touches.length === 1 && (touchScale > 1 || innerZoom) && panStartRef.current) {
+                const newScale = Math.max(1, Math.min(5, pinchStartScaleRef.current * ratio));
+                
+                // Advanced pinch math to keep the visual point under the fingers exact
+                const rect = e.currentTarget.getBoundingClientRect();
+                const centerX = rect.left + rect.width / 2;
+                const centerY = rect.top + rect.height / 2;
+                const dx = pinchMidRef.current.x - centerX;
+                const dy = pinchMidRef.current.y - centerY;
+                const unscaledX = (dx - panStartRef.current.x) / pinchStartScaleRef.current;
+                const unscaledY = (dy - panStartRef.current.y) / pinchStartScaleRef.current;
+                
+                const newMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+                const newMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                const newDx = newMidX - centerX;
+                const newDy = newMidY - centerY;
+                
+                const newPanX = newDx - unscaledX * newScale;
+                const newPanY = newDy - unscaledY * newScale;
+                
+                setZoomScale(newScale);
+                if (newScale <= 1) { 
+                  setZoomPan({ x: 0, y: 0 }); 
+                } else {
+                  setZoomPan({ x: newPanX, y: newPanY });
+                }
+              } else if (e.touches.length === 1 && zoomScale > 1 && panStartRef.current) {
                 if (e.cancelable) e.preventDefault();
                 const deltaX = e.touches[0].clientX - panStartRef.current.touchX;
                 const deltaY = e.touches[0].clientY - panStartRef.current.touchY;
-                setTouchPan({
+                setZoomPan({
                   x: panStartRef.current.x + deltaX,
                   y: panStartRef.current.y + deltaY
                 });
               }
             }}
             onTouchEnd={(e) => {
+              if (isVideo(zoomedImage)) return;
+              lastTouchTimeRef.current = Date.now();
               if (e.touches.length < 2) {
-                pinchStartDistRef.current = null;
+                 pinchStartDistRef.current = null;
+                 pinchMidRef.current = null;
               }
+
               if (e.touches.length === 0) {
                 panStartRef.current = null;
                 const didPinch = wasPinchingRef.current;
                 wasPinchingRef.current = false;
 
-                if (!didPinch && touchScale === 1 && !innerZoom && swipeStartX.current !== null && zoomedImage) {
-                  const swipeEndX = e.changedTouches[0]?.clientX || swipeStartX.current;
+                // After a pinch, ignore everything
+                if (didPinch) { swipeStartX.current = null; return; }
+
+                const touch = e.changedTouches[0];
+                const now = Date.now();
+                const timeSinceLast = now - lastTapTimeRef.current;
+
+                if (timeSinceLast < 400 && lastTapTimeRef.current !== 0) {
+                  const dist = Math.hypot(
+                    touch.clientX - lastTapPosRef.current.x,
+                    touch.clientY - lastTapPosRef.current.y
+                  );
+                  if (dist < 40) {
+                    // Confirmed double-tap
+                    lastTapTimeRef.current = 0;
+                    swipeStartX.current = null;
+                    if (zoomScale > 1) {
+                      setZoomScale(1);
+                      setZoomPan({ x: 0, y: 0 });
+                      mouseDownRef.current = null;
+                    } else {
+                      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                      const centerX = rect.left + rect.width / 2;
+                      const centerY = rect.top + rect.height / 2;
+                      const dx = touch.clientX - centerX;
+                      const dy = touch.clientY - centerY;
+                      const targetScale = 2.5;
+                      setZoomScale(targetScale);
+                      setZoomPan({ x: dx * (1 - targetScale), y: dy * (1 - targetScale) });
+                    }
+                    return;
+                  }
+                }
+
+                lastTapTimeRef.current = now;
+                lastTapPosRef.current = { x: touch.clientX, y: touch.clientY };
+
+                if (zoomScale === 1 && swipeStartX.current !== null && zoomedImage) {
+                  const swipeEndX = touch.clientX;
                   const diffX = swipeStartX.current - swipeEndX;
                   if (Math.abs(diffX) > 40) {
                     const currentIndex = displayedImages.indexOf(zoomedImage);
@@ -1660,15 +1743,30 @@ export function ProductDetailPage() {
                 swipeStartX.current = null;
               }
             }}
-            onMouseMove={(e) => {
-              if (!innerZoom) return;
-              const { left, top, width, height } = e.currentTarget.getBoundingClientRect();
-              const x = ((e.clientX - left) / width) * 100;
-              const y = ((e.clientY - top) / height) * 100;
-              setMousePos({ x: Math.max(0, Math.min(100, x)), y: Math.max(0, Math.min(100, y)) });
+            onMouseDown={(e) => {
+              if (isVideo(zoomedImage) || zoomScale <= 1) return;
+              e.preventDefault();
+              mouseDownRef.current = { panX: zoomPan.x, panY: zoomPan.y, mouseX: e.clientX, mouseY: e.clientY };
+              isDraggingRef.current = false;
             }}
-            onMouseLeave={() => resetZoomState()}
-            style={{ cursor: isVideo(zoomedImage) ? 'auto' : (innerZoom || touchScale > 1 ? 'zoom-out' : 'zoom-in') }}
+            onMouseMove={(e) => {
+              if (isVideo(zoomedImage) || zoomScale <= 1) return;
+              if (e.buttons !== 1 || !mouseDownRef.current) return;
+              const dx = e.clientX - mouseDownRef.current.mouseX;
+              const dy = e.clientY - mouseDownRef.current.mouseY;
+              if (!isDraggingRef.current && Math.abs(dx) <= 4 && Math.abs(dy) <= 4) return;
+              isDraggingRef.current = true;
+              setZoomPan({ x: mouseDownRef.current.panX + dx, y: mouseDownRef.current.panY + dy });
+            }}
+            onMouseUp={(_e) => {
+              mouseDownRef.current = null;
+              isDraggingRef.current = false;
+            }}
+            onMouseLeave={() => {
+              mouseDownRef.current = null;
+              isDraggingRef.current = false;
+            }}
+            style={{ cursor: isVideo(zoomedImage) ? 'auto' : (zoomScale > 1 ? (isDraggingRef.current ? 'grabbing' : 'grab') : 'zoom-in') }}
           >
             {isVideo(zoomedImage) ? (
               <video
@@ -1679,14 +1777,14 @@ export function ProductDetailPage() {
             ) : (
               <img
                 alt="Zoomed view"
-                className="w-full h-full object-contain transition-transform duration-300 ease-out select-none"
+                className="w-full h-full object-contain select-none pointer-events-none"
                 src={zoomedImage}
                 style={{
-                  transform: touchScale > 1
-                    ? `scale(${touchScale}) translate(${touchPan.x / touchScale}px, ${touchPan.y / touchScale}px)`
-                    : (innerZoom ? 'scale(2.5)' : 'scale(1)'),
-                  transformOrigin: innerZoom ? `${mousePos.x}% ${mousePos.y}%` : 'center center',
-                  touchAction: 'none'
+                  transform: zoomScale === 1 ? 'matrix(1, 0, 0, 1, 0, 0)' : `matrix(${zoomScale}, 0, 0, ${zoomScale}, ${zoomPan.x}, ${zoomPan.y})`,
+                  transformOrigin: 'center center',
+                  transition: (mouseDownRef.current !== null || panStartRef.current !== null || pinchStartDistRef.current !== null) ? 'none' : 'transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)',
+                  touchAction: 'none',
+                  willChange: 'transform'
                 }}
                 draggable={false}
               />
@@ -1702,7 +1800,7 @@ export function ProductDetailPage() {
             </button>
             
             {/* Hint text */}
-            {touchScale === 1 && !innerZoom && !isVideo(zoomedImage) && (
+            {zoomScale === 1 && !isVideo(zoomedImage) && (
               <div className="absolute bottom-8 left-1/2 -translate-x-1/2 bg-black/60 text-white/90 px-6 py-2.5 rounded-full text-[10px] font-medium tracking-[0.2em] uppercase backdrop-blur-md border border-white/10 pointer-events-none transition-opacity duration-500 opacity-70">
                 Double-Tap or Pinch to Zoom &amp; Pan
               </div>

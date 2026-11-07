@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { trackCompleteRegistration, generateEventId } from '../../lib/metaPixel';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { sendOtp, verifyOtp } from '../../services/userAuthService';
@@ -100,6 +101,7 @@ export function OtpLoginModal() {
       const result = await verifyOtp(phone.replace(/\D/g, ''), otpString);
       (document.activeElement as HTMLElement)?.blur();
       login(result.user, result.token);
+      trackCompleteRegistration({ eventID: generateEventId() });
       if (loginSuccessCallback) {
         loginSuccessCallback();
       }

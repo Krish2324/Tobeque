@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
 import "../styles/index.css";
 import { CanonicalUrl } from "../components/CanonicalUrl/CanonicalUrl";
+import { initMetaPixel } from "../lib/metaPixel";
+import { useMetaPixelPageView } from "../hooks/useMetaPixelPageView";
 
 import { HomePage } from "../pages/Home/HomePage";
 import { CollectionPage } from "../pages/Collection/CollectionPage";
@@ -29,6 +31,9 @@ import { CartPage } from "../pages/Cart/CartPage";
 import { OtpLoginModal } from "../components/OtpLoginModal/OtpLoginModal";
 import { NotFoundPage } from "../pages/NotFound/NotFoundPage";
 
+// Initialize Meta Pixel once at module load time (before first render)
+initMetaPixel();
+
 function ScrollToTop() {
   const { pathname } = useLocation();
 
@@ -39,6 +44,12 @@ function ScrollToTop() {
   return null;
 }
 
+/** Tracks PageView on every route change via Meta Pixel */
+function MetaPixelPageTracker() {
+  useMetaPixelPageView();
+  return null;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -46,6 +57,7 @@ export default function App() {
         <CartProvider>
           <CurrencyProvider>
             <ScrollToTop />
+            <MetaPixelPageTracker />
             <CanonicalUrl />
             <Routes>
               <Route path="/" element={<HomePage />} />

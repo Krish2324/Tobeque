@@ -3,6 +3,12 @@ import { useParams, useNavigate, useSearchParams, useLocation } from "react-rout
 import { type Product, type ProductColor } from "../../data/products";
 import { useProduct, useProducts, resolveImageUrl } from "../../hooks/useProducts";
 import api from "../../services/api";
+import {
+  trackViewContent,
+  trackAddToCart,
+  trackAddToWishlist,
+  generateEventId,
+} from "../../lib/metaPixel";
 
 import { ProductCard } from "../../components/ProductCard";
 import { useCart } from "../../context/CartContext";
@@ -273,6 +279,16 @@ export function ProductDetailPage() {
       removeFromWishlist(product.id);
     } else {
       addToWishlist(product);
+      // -- Meta Pixel: AddToWishlist ------------------------------------------
+      const priceNum = parseFloat(String(product.price || '0').replace(/[^0-9.-]+/g, '')) || 0;
+      trackAddToWishlist({
+        content_ids: [String(product.id)],
+        content_name: product.name,
+        content_type: 'product',
+        value: priceNum,
+        currency: 'INR',
+        eventID: generateEventId(),
+      });
     }
   };
 
@@ -405,6 +421,21 @@ export function ProductDetailPage() {
         setDeliveryEstimate(`${fmt(from)} - ${fmt(to)}, ${to.getFullYear()}`);
       });
   }, []);
+
+  // -- Meta Pixel: ViewContent -------------------------------------------------
+  useEffect(() => {
+    if (!product) return;
+    const priceNum = parseFloat(String(product.price || '0').replace(/[^0-9.-]+/g, '')) || 0;
+    trackViewContent({
+      content_ids: [String(product.id)],
+      content_name: product.name,
+      content_type: 'product',
+      value: priceNum,
+      currency: 'INR',
+      eventID: generateEventId(),
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product?.id]);
 
   // Dynamic Head SEO Metadata Management
   useEffect(() => {
@@ -670,6 +701,17 @@ export function ProductDetailPage() {
       };
 
       addToCart(newItem);
+
+      // -- Meta Pixel: AddToCart -----------------------------------------------
+      trackAddToCart({
+        content_ids: [String(product.id)],
+        content_name: product.name,
+        content_type: 'product',
+        value: (parseFloat(String(displayPrice || product.price || '0').replace(/[^0-9.-]+/g, '')) || 0) * quantity,
+        currency: 'INR',
+        num_items: quantity,
+        eventID: generateEventId(),
+      });
 
       setIsAdding(false);
       setButtonText("ADDED ✓");

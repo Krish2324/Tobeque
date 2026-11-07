@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { trackSearch, generateEventId } from "../../lib/metaPixel";
 import { useCurrency } from "../../context/CurrencyContext";
 import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
@@ -206,6 +207,7 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
     e.preventDefault();
     dismissMobileKeyboard();
     if (query.trim()) {
+      trackSearch({ search_string: query.trim(), eventID: generateEventId() });
       setLoading(true);
       api.get('/api/products', { params: { search: query.trim(), status: 'published', limit: 20 } })
         .then((res) => {

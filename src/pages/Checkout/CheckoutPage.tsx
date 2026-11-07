@@ -6,6 +6,14 @@ import { createOrder, validateCouponAPI, getRazorpayConfig, createRazorpayOrder,
 import { Navbar } from '../../components/Navbar/Navbar';
 import { Footer } from '../../components/Footer/Footer';
 import { useCurrency } from '../../context/CurrencyContext';
+import {
+  trackInitiateCheckout,
+  trackAddPaymentInfo,
+  trackPurchase,
+  generateEventId,
+  getFbp,
+  getFbc,
+} from '../../lib/metaPixel';
 interface PostOffice {
   Name: string;
   Block: string;
@@ -166,6 +174,25 @@ export function CheckoutPage() {
     document.title = "Checkout | Tobeque";
   }, []);
 
+  // -- Meta Pixel: InitiateCheckout ------------------------------------------
+  useEffect(() => {
+    if (cart.length === 0) return;
+    const contentIds = cart.map(item => String(item.id));
+    const totalValue = cart.reduce((sum, item) => {
+      return sum + (parseFloat(String(item.price || '0').replace(/[^0-9.-]+/g, '')) || 0) * item.quantity;
+    }, 0);
+    const numItems = cart.reduce((n, item) => n + item.quantity, 0);
+    trackInitiateCheckout({
+      content_ids: contentIds,
+      content_type: 'product',
+      num_items: numItems,
+      value: totalValue,
+      currency: 'INR',
+      eventID: generateEventId(),
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // fire once on mount only
+
   useEffect(() => {
     if (document.getElementById('razorpay-checkout-script')) return;
     const script = document.createElement('script');
@@ -233,6 +260,10 @@ export function CheckoutPage() {
   const [shippingState, setShippingState] = useState('');
   const [shippingPincodeAreas, setShippingPincodeAreas] = useState<PostOffice[]>([]);
   const [shippingPincodeLoading, setShippingPincodeLoading] = useState(false);
+
+  /* ─── Meta Pixel event ID (persisted through Razorpay modal) ─── */
+  const purchaseEventIdRef = useRef<string | null>(null);
+  const purchaseTrackedRef = useRef(false);
 
   /* ─── UI state ─── */
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
@@ -594,6 +625,21 @@ export function CheckoutPage() {
     setIsSubmittingOrder(true);
     setErrorMessage('');
 
+    // -- Meta Pixel: AddPaymentInfo --------------------------------------------
+    const contentIds = cart.map(item => String(item.id));
+    trackAddPaymentInfo({
+      content_ids: contentIds,
+      content_type: 'product',
+      value: cartTotal,
+      currency: 'INR',
+      eventID: generateEventId(),
+    });
+    // Generate a unique Purchase event ID shared with CAPI
+    if (!purchaseEventIdRef.current) {
+      purchaseEventIdRef.current = generateEventId();
+    }
+    purchaseTrackedRef.current = false;
+
     try {
       if (addressSource === 'new' && saveAddressToProfile) {
         try {
@@ -623,7 +669,7 @@ export function CheckoutPage() {
       });
 
       if (paymentMethod === 'cod') {
-        await createOrder(token, {
+        const codResult = await createOrder(token, {
           customerName: billingName,
           customerPhone: billingPhone,
           shippingAddress: shippingAddressObj,
@@ -636,7 +682,26 @@ export function CheckoutPage() {
           companyGst,
           shippingCost,
           codFee: effectiveCodFee,
-        });
+          metaEventId: purchaseEventIdRef.current,
+          fbp: getFbp(),
+          fbc: getFbc(),
+        } as any);
+
+        // -- Meta Pixel: Purchase (COD) ----------------------------------------
+        if (!purchaseTrackedRef.current && purchaseEventIdRef.current) {
+          purchaseTrackedRef.current = true;
+          const codContentIds = cart.map(item => String(item.id));
+          const codNumItems = cart.reduce((n, item) => n + item.quantity, 0);
+          trackPurchase({
+            content_ids: codContentIds,
+            content_type: 'product',
+            value: cartTotal,
+            currency: 'INR',
+            num_items: codNumItems,
+            order_id: codResult?.order?.orderNumber || '',
+            eventID: purchaseEventIdRef.current,
+          });
+        }
 
         clearCart();
         setIsSubmittingOrder(false);
@@ -651,7 +716,7 @@ export function CheckoutPage() {
 
         // Handle zero-amount orders (100% discount with free shipping)
         if (rpOrder.isZeroAmount) {
-          await verifyRazorpayPayment(token, {
+          const zeroResult = await verifyRazorpayPayment(token, {
             razorpay_payment_id: 'pay_zero_discount',
             razorpay_order_id: 'order_zero_discount',
             razorpay_signature: 'zero_discount',
@@ -666,8 +731,24 @@ export function CheckoutPage() {
             companyGst,
             shippingCost,
             codFee: effectiveCodFee,
+            metaEventId: purchaseEventIdRef.current,
+            fbp: getFbp(),
+            fbc: getFbc(),
           });
-
+          if (!purchaseTrackedRef.current && purchaseEventIdRef.current) {
+            purchaseTrackedRef.current = true;
+            const zeroContentIds = cart.map(item => String(item.id));
+            const zeroNumItems = cart.reduce((n, item) => n + item.quantity, 0);
+            trackPurchase({
+              content_ids: zeroContentIds,
+              content_type: 'product',
+              value: cartTotal,
+              currency: 'INR',
+              num_items: zeroNumItems,
+              order_id: zeroResult?.order?.orderNumber || '',
+              eventID: purchaseEventIdRef.current,
+            });
+          }
           clearCart();
           setIsSubmittingOrder(false);
           setCheckoutSuccess(true);
@@ -684,7 +765,7 @@ export function CheckoutPage() {
           handler: async function (response: any) {
             try {
               setIsSubmittingOrder(true);
-              await verifyRazorpayPayment(token, {
+              const verifyResult = await verifyRazorpayPayment(token, {
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_signature: response.razorpay_signature,
@@ -699,7 +780,26 @@ export function CheckoutPage() {
                 companyGst,
                 shippingCost,
                 codFee: effectiveCodFee,
+                metaEventId: purchaseEventIdRef.current,
+                fbp: getFbp(),
+                fbc: getFbc(),
               });
+
+              // -- Meta Pixel: Purchase (Online) -------------------------------------
+              if (!purchaseTrackedRef.current && purchaseEventIdRef.current) {
+                purchaseTrackedRef.current = true;
+                const onlineContentIds = cart.map(item => String(item.id));
+                const onlineNumItems = cart.reduce((n, item) => n + item.quantity, 0);
+                trackPurchase({
+                  content_ids: onlineContentIds,
+                  content_type: 'product',
+                  value: cartTotal,
+                  currency: 'INR',
+                  num_items: onlineNumItems,
+                  order_id: verifyResult?.order?.orderNumber || '',
+                  eventID: purchaseEventIdRef.current,
+                });
+              }
 
               clearCart();
               setIsSubmittingOrder(false);

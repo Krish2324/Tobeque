@@ -54,8 +54,8 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <CartProvider>
-          <CurrencyProvider>
+        <CurrencyProvider>
+          <CartProvider>
             <ScrollToTop />
             <MetaPixelPageTracker />
             <CanonicalUrl />
@@ -100,8 +100,8 @@ export default function App() {
             <CartDrawer />
             {/* OTP Login Modal lives at root so it can appear from any page */}
             <OtpLoginModal />
-          </CurrencyProvider>
-        </CartProvider>
+          </CartProvider>
+        </CurrencyProvider>
       </AuthProvider>
     </BrowserRouter>
   );

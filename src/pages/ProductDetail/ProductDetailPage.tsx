@@ -691,6 +691,8 @@ export function ProductDetailPage() {
       const cartImage = displayedImages.find(img => !img.match(/\.(mp4|webm|ogg)$/i)) || displayedImages[0] || product.imageSrc;
       const newItem = {
         id: product.id as string,
+        sku: product.sku,
+        category: product.category,
         name: product.name,
         price: displayPrice || product.price,
         imageSrc: cartImage,
@@ -731,6 +733,8 @@ export function ProductDetailPage() {
 
     const newItem = {
       id: item.id,
+      sku: item.sku,
+      category: item.category,
       name: item.name,
       price: item.price,
       imageSrc: item.imageSrc,
@@ -751,6 +755,8 @@ export function ProductDetailPage() {
     
     const newItem = {
       id: product.id as string,
+      sku: product.sku,
+      category: product.category,
       name: product.name,
       price: displayPrice || product.price,
       imageSrc: cartImage,

@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import { type Product } from '../components/ProductCard';
+import { useCurrency } from './CurrencyContext';
+import { trackGaAddToCart } from '../lib/googleAnalytics';
 
 export interface CartItem extends Product {
   cartId: string;
@@ -48,6 +50,7 @@ const CART_STORAGE_KEY = 'tobeque_cart_data_v2';
 const WISHLIST_STORAGE_KEY = 'tobeque_wishlist_data_v1';
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const { storeCurrency } = useCurrency();
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [activeCartTab, setActiveCartTab] = useState<'cart' | 'wishlist'>('cart');
   const [wishlistPulseTrigger, setWishlistPulseTrigger] = useState(0);
@@ -110,6 +113,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const cartId = `${item.id}-${Date.now()}`;
     const newItem: CartItem = { ...item, cartId };
     setCart((prev) => [...prev, newItem]);
+    trackGaAddToCart(item, storeCurrency);
   };
 
   const removeFromCart = (cartId: string) => {

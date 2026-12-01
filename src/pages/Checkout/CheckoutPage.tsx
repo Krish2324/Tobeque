@@ -14,6 +14,7 @@ import {
   getFbp,
   getFbc,
 } from '../../lib/metaPixel';
+import { trackGaPurchase } from '../../lib/googleAnalytics';
 interface PostOffice {
   Name: string;
   Block: string;
@@ -157,7 +158,7 @@ const CustomSelect = ({
 ════════════════════════════════════════════════════════════════ */
 export function CheckoutPage() {
   const navigate = useNavigate();
-  const { currencySymbol } = useCurrency();
+  const { currencySymbol, storeCurrency } = useCurrency();
   const {
     cart,
     clearCart,
@@ -668,6 +669,44 @@ export function CheckoutPage() {
         };
       });
 
+      const trackCompletedPurchase = (
+        orderResult: { order?: { orderNumber?: string; _id?: string; id?: string } } | null | undefined,
+        fallbackTransactionId?: string
+      ) => {
+        if (purchaseTrackedRef.current || !purchaseEventIdRef.current) return;
+        purchaseTrackedRef.current = true;
+
+        const orderId =
+          orderResult?.order?.orderNumber ||
+          orderResult?.order?._id ||
+          orderResult?.order?.id ||
+          fallbackTransactionId ||
+          purchaseEventIdRef.current;
+        const contentIds = cart.map(item => String(item.id));
+        const numItems = cart.reduce((n, item) => n + item.quantity, 0);
+
+        // Meta Pixel: Purchase
+        trackPurchase({
+          content_ids: contentIds,
+          content_type: 'product',
+          value: cartTotal,
+          currency: storeCurrency || 'INR',
+          num_items: numItems,
+          order_id: orderResult?.order?.orderNumber || '',
+          eventID: purchaseEventIdRef.current,
+        });
+
+        // Google Analytics (GA4): purchase
+        trackGaPurchase({
+          transaction_id: String(orderId),
+          value: cartTotal,
+          currency: storeCurrency || 'INR',
+          shipping: shippingCost + effectiveCodFee,
+          coupon: appliedCoupon?.code,
+          items: cart,
+        });
+      };
+
       if (paymentMethod === 'cod') {
         const codResult = await createOrder(token, {
           customerName: billingName,
@@ -687,21 +726,7 @@ export function CheckoutPage() {
           fbc: getFbc(),
         } as any);
 
-        // -- Meta Pixel: Purchase (COD) ----------------------------------------
-        if (!purchaseTrackedRef.current && purchaseEventIdRef.current) {
-          purchaseTrackedRef.current = true;
-          const codContentIds = cart.map(item => String(item.id));
-          const codNumItems = cart.reduce((n, item) => n + item.quantity, 0);
-          trackPurchase({
-            content_ids: codContentIds,
-            content_type: 'product',
-            value: cartTotal,
-            currency: 'INR',
-            num_items: codNumItems,
-            order_id: codResult?.order?.orderNumber || '',
-            eventID: purchaseEventIdRef.current,
-          });
-        }
+        trackCompletedPurchase(codResult);
 
         clearCart();
         setIsSubmittingOrder(false);
@@ -735,20 +760,7 @@ export function CheckoutPage() {
             fbp: getFbp(),
             fbc: getFbc(),
           });
-          if (!purchaseTrackedRef.current && purchaseEventIdRef.current) {
-            purchaseTrackedRef.current = true;
-            const zeroContentIds = cart.map(item => String(item.id));
-            const zeroNumItems = cart.reduce((n, item) => n + item.quantity, 0);
-            trackPurchase({
-              content_ids: zeroContentIds,
-              content_type: 'product',
-              value: cartTotal,
-              currency: 'INR',
-              num_items: zeroNumItems,
-              order_id: zeroResult?.order?.orderNumber || '',
-              eventID: purchaseEventIdRef.current,
-            });
-          }
+          trackCompletedPurchase(zeroResult, 'order_zero_discount');
           clearCart();
           setIsSubmittingOrder(false);
           setCheckoutSuccess(true);
@@ -785,21 +797,7 @@ export function CheckoutPage() {
                 fbc: getFbc(),
               });
 
-              // -- Meta Pixel: Purchase (Online) -------------------------------------
-              if (!purchaseTrackedRef.current && purchaseEventIdRef.current) {
-                purchaseTrackedRef.current = true;
-                const onlineContentIds = cart.map(item => String(item.id));
-                const onlineNumItems = cart.reduce((n, item) => n + item.quantity, 0);
-                trackPurchase({
-                  content_ids: onlineContentIds,
-                  content_type: 'product',
-                  value: cartTotal,
-                  currency: 'INR',
-                  num_items: onlineNumItems,
-                  order_id: verifyResult?.order?.orderNumber || '',
-                  eventID: purchaseEventIdRef.current,
-                });
-              }
+              trackCompletedPurchase(verifyResult, response.razorpay_order_id || response.razorpay_payment_id);
 
               clearCart();
               setIsSubmittingOrder(false);

@@ -14,6 +14,7 @@ export interface AppliedCoupon {
   code: string;
   discountValue: number;
   type: 'percentage' | 'fixed' | 'flat';
+  maxDiscountAmount?: number | null;
   freeShipping?: boolean;
 }
 

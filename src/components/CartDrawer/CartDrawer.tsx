@@ -26,7 +26,7 @@ export function CartDrawer() {
     applyCoupon,
     removeCoupon
   } = useCart();
-  const { isAuthenticated, openLoginModal } = useAuth();
+  const { isAuthenticated, openLoginModal, token } = useAuth();
   const navigate = useNavigate();
   
   const [couponInput, setCouponInput] = useState('');
@@ -63,11 +63,12 @@ export function CartDrawer() {
     setIsApplyingCoupon(true);
     setCouponError('');
     try {
-      const coupon = await validateCouponAPI(couponInput, cartTotal);
+      const coupon = await validateCouponAPI(couponInput, cartTotal, token);
       applyCoupon({
         code: coupon.code,
         discountValue: coupon.discountValue,
         type: coupon.type,
+        maxDiscountAmount: coupon.maxDiscountAmount ?? null,
         freeShipping: coupon.freeShipping
       });
       setCouponInput('');
@@ -83,6 +84,10 @@ export function CartDrawer() {
   if (appliedCoupon) {
     if (appliedCoupon.type === 'percentage') {
       discountAmount = (cartTotal * parseFloat(appliedCoupon.discountValue as any)) / 100;
+      if (appliedCoupon.maxDiscountAmount !== null && appliedCoupon.maxDiscountAmount !== undefined) {
+        const cap = Number(appliedCoupon.maxDiscountAmount);
+        if (Number.isFinite(cap) && discountAmount > cap) discountAmount = cap;
+      }
     } else {
       discountAmount = parseFloat(appliedCoupon.discountValue as any);
     }

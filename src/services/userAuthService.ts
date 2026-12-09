@@ -159,12 +159,16 @@ export const createOrder = async (
   return data;
 };
 
-export const validateCouponAPI = async (code: string, cartTotal?: number) => {
+export const validateCouponAPI = async (code: string, cartTotal?: number, token?: string | null) => {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
   const res = await fetch(`${API_BASE}/validate-coupon`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
+    headers,
     body: JSON.stringify({ code, cartTotal })
   });
   const data = await res.json();

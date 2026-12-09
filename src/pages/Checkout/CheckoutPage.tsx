@@ -493,6 +493,10 @@ export function CheckoutPage() {
   if (appliedCoupon) {
     if (appliedCoupon.type === 'percentage') {
       discountAmount = (cartSubtotal * parseFloat(appliedCoupon.discountValue as any)) / 100;
+      if (appliedCoupon.maxDiscountAmount !== null && appliedCoupon.maxDiscountAmount !== undefined) {
+        const cap = Number(appliedCoupon.maxDiscountAmount);
+        if (Number.isFinite(cap) && discountAmount > cap) discountAmount = cap;
+      }
     } else {
       discountAmount = parseFloat(appliedCoupon.discountValue as any);
     }
@@ -571,11 +575,12 @@ export function CheckoutPage() {
     setIsApplyingCoupon(true);
     setCouponError('');
     try {
-      const coupon = await validateCouponAPI(couponInput, cartSubtotal);
+      const coupon = await validateCouponAPI(couponInput, cartSubtotal, token);
       applyCoupon({
         code: coupon.code,
         discountValue: coupon.discountValue,
         type: coupon.type,
+        maxDiscountAmount: coupon.maxDiscountAmount ?? null,
         freeShipping: coupon.freeShipping
       });
       setCouponInput('');

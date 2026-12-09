@@ -1,4 +1,7 @@
+# robots.txt
 User-agent: *
-Allow: /
-
+Disallow: 
+Disallow: /old/
+Disallow: /event-registration
+Disallow: /krish-admin
 Sitemap: https://tobeque.com/sitemap.xml

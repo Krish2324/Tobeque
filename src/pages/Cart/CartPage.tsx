@@ -31,9 +31,15 @@ export function CartPage() {
 
   let discount = 0;
   if (appliedCoupon) {
-    discount = appliedCoupon.type === 'percentage'
-      ? (subtotal * Number(appliedCoupon.discountValue)) / 100
-      : Number(appliedCoupon.discountValue);
+    if (appliedCoupon.type === 'percentage') {
+      discount = (subtotal * Number(appliedCoupon.discountValue)) / 100;
+      if (appliedCoupon.maxDiscountAmount !== null && appliedCoupon.maxDiscountAmount !== undefined) {
+        const cap = Number(appliedCoupon.maxDiscountAmount);
+        if (Number.isFinite(cap) && discount > cap) discount = cap;
+      }
+    } else {
+      discount = Number(appliedCoupon.discountValue);
+    }
     if (discount > subtotal) discount = subtotal;
   }
   const total = subtotal - discount;

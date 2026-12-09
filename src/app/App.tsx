@@ -30,6 +30,8 @@ import { CheckoutPage } from "../pages/Checkout/CheckoutPage";
 import { CartPage } from "../pages/Cart/CartPage";
 import { OtpLoginModal } from "../components/OtpLoginModal/OtpLoginModal";
 import { NotFoundPage } from "../pages/NotFound/NotFoundPage";
+import { EventRegistrationPage } from "../pages/EventRegistration/EventRegistrationPage";
+import { KrishAdminPage } from "../pages/KrishAdmin/KrishAdminPage";
 
 // Initialize Meta Pixel once at module load time (before first render)
 initMetaPixel();
@@ -44,10 +46,24 @@ function ScrollToTop() {
   return null;
 }
 
-/** Tracks PageView on every route change via Meta Pixel */
+/** Tracks PageView on every storefront route change via Meta Pixel */
 function MetaPixelPageTracker() {
   useMetaPixelPageView();
   return null;
+}
+
+function StorefrontShellWidgets() {
+  const { pathname } = useLocation();
+  if (pathname === '/event-registration' || pathname === '/krish-admin') return null;
+  return (
+    <>
+      <MetaPixelPageTracker />
+      <CanonicalUrl />
+      <CartDrawer />
+      {/* OTP Login Modal lives at root so it can appear from any page */}
+      <OtpLoginModal />
+    </>
+  );
 }
 
 export default function App() {
@@ -57,8 +73,6 @@ export default function App() {
         <CurrencyProvider>
           <CartProvider>
             <ScrollToTop />
-            <MetaPixelPageTracker />
-            <CanonicalUrl />
             <Routes>
               <Route path="/" element={<HomePage />} />
 
@@ -95,11 +109,11 @@ export default function App() {
               <Route path="/contact" element={<ContactPage />} />
               <Route path="/checkout" element={<CheckoutPage />} />
               <Route path="/cart" element={<CartPage />} />
+              <Route path="/event-registration" element={<EventRegistrationPage />} />
+              <Route path="/krish-admin" element={<KrishAdminPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
-            <CartDrawer />
-            {/* OTP Login Modal lives at root so it can appear from any page */}
-            <OtpLoginModal />
+            <StorefrontShellWidgets />
           </CartProvider>
         </CurrencyProvider>
       </AuthProvider>

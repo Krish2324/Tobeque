@@ -12,6 +12,7 @@ import {
   updateKrishEventStatus,
   deleteKrishEvent,
   fetchKrishParticipants,
+  deleteKrishParticipant,
   fetchKrishManagers,
   fetchKrishCoupons,
   fetchKrishEligibleCoupons,
@@ -386,6 +387,24 @@ export function KrishAdminPage() {
       await loadWorkspaceData(token);
     } catch (err: any) {
       if (!handleAuthFailure(err)) showToast('error', err.message || 'Failed to delete event.');
+    }
+  };
+
+  const handleRemoveParticipant = async (p: KrishParticipant) => {
+    if (
+      !token ||
+      !window.confirm(
+        `Remove "${p.studentName}" (${p.phone}) from the event registration? Their assigned promo code (${p.coupon?.code || '-'}) will also be removed and cannot be used.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await deleteKrishParticipant(token, p.id);
+      showToast('success', res.message || 'User removed from event registration.');
+      await Promise.all([loadParticipants(), loadWorkspaceData(token)]);
+    } catch (err: any) {
+      if (!handleAuthFailure(err)) showToast('error', err.message || 'Failed to remove user from event registration.');
     }
   };
 
@@ -892,6 +911,7 @@ export function KrishAdminPage() {
                       <th className="p-3.5 sm:p-4">Reward Status</th>
                       <th className="p-3.5 sm:p-4">SMS</th>
                       <th className="p-3.5 sm:p-4">Order</th>
+                      <th className="p-3.5 sm:p-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant/60">
@@ -937,6 +957,16 @@ export function KrishAdminPage() {
                         </td>
                         <td className="p-3.5 sm:p-4 font-label-caps font-bold text-primary">
                           {p.redeemedOrder?.orderNumber ? `#${p.redeemedOrder.orderNumber}` : '-'}
+                        </td>
+                        <td className="p-3.5 sm:p-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveParticipant(p)}
+                            title="Remove this user from the event registration"
+                            className="px-2.5 py-1.5 border border-red-300 text-red-700 font-label-caps text-[10px] font-bold uppercase hover:bg-red-50 cursor-pointer"
+                          >
+                            Remove from Event
+                          </button>
                         </td>
                       </tr>
                     ))}

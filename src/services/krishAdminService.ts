@@ -197,6 +197,13 @@ export async function fetchKrishParticipants(
   };
 }
 
+export async function deleteKrishParticipant(token: string, id: string): Promise<{ message: string }> {
+  return requestJson(`${API_BASE}/events/participants/${id}`, {
+    method: 'DELETE',
+    headers: authHeaders(token),
+  });
+}
+
 // Event Managers
 export async function fetchKrishManagers(token: string): Promise<KrishEventManager[]> {
   const data = await requestJson(`${API_BASE}/event-managers`, { headers: authHeaders(token) });

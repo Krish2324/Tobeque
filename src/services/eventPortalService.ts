@@ -38,6 +38,8 @@ export interface PortalEvent {
 
 export interface EventRegistrationResult {
   registrationId: string;
+  firstName?: string;
+  lastName?: string;
   studentName: string;
   phone: string;
   email: string;
@@ -47,6 +49,12 @@ export interface EventRegistrationResult {
   assignmentStatus: string;
   smsStatus: string;
   smsError?: string;
+}
+
+export interface EventPortalData {
+  events: PortalEvent[];
+  promoCodes: PortalCoupon[];
+  canRegisterWithoutEvent: boolean;
 }
 
 async function requestJson(url: string, options: RequestInit = {}, defaultErr = 'Request failed') {
@@ -112,23 +120,35 @@ export async function logoutEventManager(token: string): Promise<void> {
   }
 }
 
-export async function fetchAssignedPortalEvents(token: string): Promise<PortalEvent[]> {
+export async function fetchEventPortalData(token: string): Promise<EventPortalData> {
   const data = await requestJson(
     `${API_BASE}/events`,
     {
       headers: { Authorization: `Bearer ${token}` }
     },
-    'Failed to load assigned events'
+    'Failed to load event offers'
   );
-  return data.events || [];
+  const events: PortalEvent[] = data.events || [];
+  const promoCodes: PortalCoupon[] = data.promoCodes || (events[0]?.promoCodes ?? []);
+  return {
+    events,
+    promoCodes,
+    canRegisterWithoutEvent: Boolean(data.canRegisterWithoutEvent)
+  };
+}
+
+export async function fetchAssignedPortalEvents(token: string): Promise<PortalEvent[]> {
+  const data = await fetchEventPortalData(token);
+  return data.events;
 }
 
 export async function sendRegistrationOtp(
   token: string,
   payload: {
-    eventId: string;
+    eventId?: string;
     couponId: string;
-    studentName: string;
+    firstName: string;
+    lastName: string;
     phone: string;
     email: string;
   }

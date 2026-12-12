@@ -7,13 +7,14 @@ import {
   loginEventManager,
   fetchEventManagerMe,
   logoutEventManager,
-  fetchAssignedPortalEvents,
+  fetchEventPortalData,
   sendRegistrationOtp,
   resendRegistrationOtp,
   verifyRegistrationOtp,
   retryRegistrationSms,
   type EventManagerProfile,
   type PortalEvent,
+  type PortalCoupon,
   type EventRegistrationResult,
 } from '../../services/eventPortalService';
 
@@ -33,10 +34,13 @@ export function EventRegistrationPage() {
 
   // Portal workspace state
   const [events, setEvents] = useState<PortalEvent[]>([]);
+  const [portalPromos, setPortalPromos] = useState<PortalCoupon[]>([]);
+  const [canRegisterWithoutEvent, setCanRegisterWithoutEvent] = useState(true);
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [selectedEventId, setSelectedEventId] = useState('');
   const [selectedCouponId, setSelectedCouponId] = useState('');
-  const [studentName, setStudentName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
 
@@ -82,8 +86,11 @@ export function EventRegistrationPage() {
   const loadAssignedEvents = useCallback(async (authToken: string) => {
     setLoadingEvents(true);
     try {
-      const list = await fetchAssignedPortalEvents(authToken);
+      const data = await fetchEventPortalData(authToken);
+      const list = data.events || [];
       setEvents(list);
+      setPortalPromos(data.promoCodes || []);
+      setCanRegisterWithoutEvent(data.canRegisterWithoutEvent);
       if (list.length === 1) {
         setSelectedEventId(list[0].id);
       } else if (list.length > 1) {
@@ -100,7 +107,7 @@ export function EventRegistrationPage() {
         setToken(null);
         setLoginError(err.message || 'Session expired.');
       } else {
-        setPortalError(err.message || 'Failed to load assigned events.');
+        setPortalError(err.message || 'Failed to load event offers.');
       }
     } finally {
       setLoadingEvents(false);
@@ -139,6 +146,16 @@ export function EventRegistrationPage() {
     };
   }, [loadAssignedEvents]);
 
+  // Keep promo codes synced when returning to tab
+  useEffect(() => {
+    if (!token || !manager) return;
+    const handleFocus = () => {
+      loadAssignedEvents(token);
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [token, manager, loadAssignedEvents]);
+
   // Countdown timer for OTP resend
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -149,15 +166,15 @@ export function EventRegistrationPage() {
   }, [resendCooldown]);
 
   const selectedEvent = events.find((ev) => ev.id === selectedEventId) || null;
-  const availablePromos = selectedEvent?.promoCodes || [];
+  const availablePromos = selectedEvent ? selectedEvent.promoCodes : portalPromos;
   const selectedPromo = availablePromos.find((p) => p.id === selectedCouponId) || null;
 
-  // Reset selected coupon if event changes and previous coupon isn't in the new event
+  // Reset selected coupon only while editing the form if previous coupon is no longer available
   useEffect(() => {
-    if (selectedCouponId && !availablePromos.some((p) => p.id === selectedCouponId)) {
+    if (step === 'form' && selectedCouponId && !availablePromos.some((p) => p.id === selectedCouponId)) {
       setSelectedCouponId('');
     }
-  }, [selectedEventId, availablePromos, selectedCouponId]);
+  }, [step, selectedEventId, availablePromos, selectedCouponId]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -212,16 +229,16 @@ export function EventRegistrationPage() {
     setPortalInfo('');
 
     const digits = phone.replace(/\D/g, '');
-    if (!selectedEventId) {
-      setPortalError('Please select an active event.');
-      return;
-    }
     if (!selectedCouponId) {
       setPortalError('Please select the winning promotional code.');
       return;
     }
-    if (studentName.trim().length < 2) {
-      setPortalError('Please enter the student full name.');
+    if (!firstName.trim()) {
+      setPortalError('Please enter the first name.');
+      return;
+    }
+    if (!lastName.trim()) {
+      setPortalError('Please enter the last name.');
       return;
     }
     if (digits.length < 10) {
@@ -236,9 +253,10 @@ export function EventRegistrationPage() {
     setSubmitting(true);
     try {
       const res = await sendRegistrationOtp(token, {
-        eventId: selectedEventId,
+        ...(selectedEventId ? { eventId: selectedEventId } : {}),
         couponId: selectedCouponId,
-        studentName: studentName.trim(),
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
         phone: digits.slice(-10),
         email: email.trim().toLowerCase(),
       });
@@ -328,7 +346,8 @@ export function EventRegistrationPage() {
   };
 
   const handleRegisterNextStudent = () => {
-    setStudentName('');
+    setFirstName('');
+    setLastName('');
     setPhone('');
     setEmail('');
     setSelectedCouponId('');
@@ -493,7 +512,7 @@ export function EventRegistrationPage() {
               Loading assigned events...
             </p>
           </div>
-        ) : events.length === 0 ? (
+        ) : events.length === 0 && !canRegisterWithoutEvent ? (
           <div className="bg-surface border border-outline-variant p-6 sm:p-10 text-center space-y-3">
             <p className="font-body-md text-lg font-semibold text-primary tracking-wide uppercase">No Active Events Assigned</p>
             <p className="font-body-md text-xs sm:text-sm text-secondary leading-relaxed max-w-md mx-auto">
@@ -565,52 +584,44 @@ export function EventRegistrationPage() {
                   </p>
                 </div>
 
-                {/* Event Selection */}
-                <div>
-                  <label
-                    htmlFor="portal-event-select"
-                    className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary mb-2"
-                  >
-                    Event *
-                  </label>
-                  <select
-                    id="portal-event-select"
-                    required
-                    value={selectedEventId}
-                    onChange={(e) => setSelectedEventId(e.target.value)}
-                    className="w-full min-h-[44px] rounded-none border border-outline-variant bg-surface px-3.5 py-2.5 font-body-md text-base sm:text-sm text-primary focus:outline-none focus:border-primary"
-                  >
-                    {events.map((ev) => (
-                      <option key={ev.id} value={ev.id}>
-                        {ev.name} ({new Date(ev.eventDate).toLocaleDateString()})
-                      </option>
-                    ))}
-                  </select>
-                  {selectedEvent?.registrationLimit && (
-                    <p className="font-body-md text-[11px] text-secondary mt-1.5">
-                      Registrations: {selectedEvent.registrationCount || 0} / {selectedEvent.registrationLimit}
-                    </p>
-                  )}
-                </div>
-
-                {/* Student Full Name */}
-                <div>
-                  <label
-                    htmlFor="student-name"
-                    className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary mb-2"
-                  >
-                    Student Full Name *
-                  </label>
-                  <input
-                    id="student-name"
-                    type="text"
-                    autoComplete="name"
-                    required
-                    value={studentName}
-                    onChange={(e) => setStudentName(e.target.value)}
-                    placeholder="e.g. Ananya Verma"
-                    className="w-full min-h-[44px] rounded-none border border-outline-variant bg-surface px-3.5 py-2.5 font-body-md text-base sm:text-sm text-primary focus:outline-none focus:border-primary"
-                  />
+                {/* First Name & Last Name */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="student-first-name"
+                      className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary mb-2"
+                    >
+                      First Name *
+                    </label>
+                    <input
+                      id="student-first-name"
+                      type="text"
+                      autoComplete="given-name"
+                      required
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      placeholder="e.g. Ananya"
+                      className="w-full min-h-[44px] rounded-none border border-outline-variant bg-surface px-3.5 py-2.5 font-body-md text-base sm:text-sm text-primary focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="student-last-name"
+                      className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary mb-2"
+                    >
+                      Last Name *
+                    </label>
+                    <input
+                      id="student-last-name"
+                      type="text"
+                      autoComplete="family-name"
+                      required
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      placeholder="e.g. Verma"
+                      className="w-full min-h-[44px] rounded-none border border-outline-variant bg-surface px-3.5 py-2.5 font-body-md text-base sm:text-sm text-primary focus:outline-none focus:border-primary"
+                    />
+                  </div>
                 </div>
 
                 {/* Mobile & Email */}
@@ -664,12 +675,22 @@ export function EventRegistrationPage() {
 
                 {/* Winning Promotional Code Selection */}
                 <div>
-                  <label className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary mb-2">
-                    Winning Promotional Code (From Physical Wheel) *
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <label className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary">
+                      Winning Promotional Code (From Physical Wheel) *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => loadAssignedEvents(token)}
+                      disabled={loadingEvents}
+                      className="font-label-caps text-[10px] font-bold uppercase tracking-wider text-secondary hover:text-primary underline cursor-pointer disabled:opacity-50"
+                    >
+                      {loadingEvents ? 'Refreshing...' : 'Refresh'}
+                    </button>
+                  </div>
                   {availablePromos.length === 0 ? (
                     <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-800 font-body-md text-xs">
-                      No eligible promotional offers remain available for this event.
+                      No eligible promotional offers are currently enabled for the event form. Enable &quot;Show on Event Registration Form&quot; in Admin Panel → Promo Codes.
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -736,16 +757,12 @@ export function EventRegistrationPage() {
                     Enter Verification OTP
                   </h2>
                   <p className="font-body-md text-xs sm:text-sm text-secondary mt-1.5 leading-relaxed">
-                    Ask <strong className="text-primary">{studentName}</strong> for the 6-digit OTP sent to{' '}
+                    Ask <strong className="text-primary">{`${firstName} ${lastName}`.trim()}</strong> for the 6-digit OTP sent to{' '}
                     <strong className="text-primary whitespace-nowrap">{normalizedPhone}</strong>.
                   </p>
                 </div>
 
                 <div className="p-3.5 bg-surface-container/60 border border-outline-variant font-body-md text-xs space-y-2">
-                  <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
-                    <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">Event</span>
-                    <span className="font-semibold text-primary break-words">{selectedEvent?.name}</span>
-                  </div>
                   <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
                     <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">
                       Winning Offer
@@ -828,25 +845,27 @@ export function EventRegistrationPage() {
                 <div className="bg-surface-container/60 border border-outline-variant p-4 sm:p-5 space-y-3.5 font-body-md text-xs">
                   <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
                     <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">
-                      Student Name
+                      First Name
                     </span>
                     <span className="font-semibold text-primary sm:text-right break-words">
-                      {completedReg.studentName}
+                      {completedReg.firstName || completedReg.studentName}
                     </span>
                   </div>
+                  {completedReg.lastName && (
+                    <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
+                      <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">
+                        Last Name
+                      </span>
+                      <span className="font-semibold text-primary sm:text-right break-words">
+                        {completedReg.lastName}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
                     <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">
                       Verified Mobile Number
                     </span>
                     <span className="font-semibold text-primary sm:text-right">{completedReg.phone}</span>
-                  </div>
-                  <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
-                    <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">
-                      Event Name
-                    </span>
-                    <span className="font-semibold text-primary sm:text-right break-words">
-                      {completedReg.eventName}
-                    </span>
                   </div>
                   <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
                     <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">

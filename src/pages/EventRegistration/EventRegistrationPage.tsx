@@ -20,6 +20,9 @@ import {
 
 type PortalStep = 'form' | 'otp' | 'success';
 
+const EVENT_INPUT_BASE =
+  'h-[46px] md:h-[50px] rounded-none border border-[#F9A8D4] bg-white px-3.5 font-body-md text-base text-[#500724] placeholder-[#C08497] placeholder:text-[13px] placeholder:font-normal placeholder:tracking-normal focus:outline-none focus:border-[#9D174D] transition-colors';
+
 export function EventRegistrationPage() {
   const [manager, setManager] = useState<EventManagerProfile | null>(null);
   const [token, setToken] = useState<string | null>(() => getStoredManagerToken());
@@ -237,10 +240,6 @@ export function EventRegistrationPage() {
       setPortalError('Please enter the first name.');
       return;
     }
-    if (!lastName.trim()) {
-      setPortalError('Please enter the last name.');
-      return;
-    }
     if (digits.length < 10) {
       setPortalError('Please enter a valid 10-digit mobile number.');
       return;
@@ -264,7 +263,7 @@ export function EventRegistrationPage() {
       setNormalizedPhone(res.phone);
       setOtp('');
       setResendCooldown(res.resendCooldownSeconds || 30);
-      setPortalInfo(res.message);
+      setPortalInfo('');
       setStep('otp');
     } catch (err: any) {
       if (!handleSessionExpired(err)) {
@@ -283,7 +282,7 @@ export function EventRegistrationPage() {
     try {
       const res = await resendRegistrationOtp(token, registrationId);
       setResendCooldown(res.resendCooldownSeconds || 30);
-      setPortalInfo(res.message);
+      setPortalInfo('A new 6-digit OTP has been sent.');
     } catch (err: any) {
       if (!handleSessionExpired(err)) {
         setPortalError(err.message || 'Failed to resend OTP.');
@@ -303,6 +302,7 @@ export function EventRegistrationPage() {
 
     setSubmitting(true);
     setPortalError('');
+    setPortalInfo('');
     try {
       const res = await verifyRegistrationOtp(token, registrationId, otp.trim());
       setCompletedReg(res.registration);
@@ -363,11 +363,11 @@ export function EventRegistrationPage() {
 
   if (checkingSession) {
     return (
-      <div className="min-h-screen bg-surface-container/50 font-body-md text-primary flex items-center justify-center p-6">
+      <div className="min-h-screen bg-gradient-to-br from-[#FFF5F8] via-[#FCE7F3]/75 to-[#FBCFE8]/50 font-body-md text-[#500724] flex items-center justify-center p-6">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <p className="font-label-caps text-[11px] uppercase tracking-[0.22em] text-secondary">
-            Verifying Portal Session...
+          <div className="w-8 h-8 border-2 border-[#9D174D] border-t-transparent rounded-full animate-spin" />
+          <p className="font-label-caps text-[11px] uppercase tracking-[0.22em] text-[#9D4D70]">
+            Verifying Session...
           </p>
         </div>
       </div>
@@ -377,37 +377,34 @@ export function EventRegistrationPage() {
   // ── Unauthenticated: Event Manager Login Screen ────────────────────────────
   if (!manager || !token) {
     return (
-      <div className="min-h-screen bg-surface-container/50 font-body-md text-primary flex flex-col justify-center items-center px-4 py-8 sm:py-12 overflow-x-hidden">
-        <div className="w-full max-w-md bg-surface border border-outline-variant shadow-sm p-6 sm:p-10">
+      <div className="min-h-screen bg-gradient-to-br from-[#FFF5F8] via-[#FCE7F3]/75 to-[#FBCFE8]/50 font-body-md text-[#500724] flex flex-col justify-center items-center px-4 sm:px-6 py-8 sm:py-12 overflow-x-hidden">
+        <div className="w-full max-w-md md:max-w-xl bg-white border border-[#F9A8D4]/80 shadow-[0_12px_36px_rgba(157,23,77,0.08)] p-6 sm:p-10 md:p-12">
           <div className="text-center mb-7 sm:mb-8">
             <img
               src={logoImage}
               alt="Tobeque"
-              className="h-[18px] w-auto object-contain mx-auto mb-5"
+              className="h-[18px] md:h-[22px] w-auto object-contain mx-auto mb-5"
               style={{ filter: 'brightness(0)' }}
             />
-            <p className="font-label-caps text-[10px] font-semibold tracking-[0.3em] uppercase text-secondary mb-2">
-              Event Portal
-            </p>
-            <h1 className="font-body-md text-xl sm:text-2xl font-semibold text-primary tracking-wide uppercase">
+            <h1 className="font-body-md text-xl sm:text-2xl md:text-3xl font-semibold text-[#831843] tracking-wide uppercase">
               Event Manager Login
             </h1>
-            <p className="font-body-md text-xs sm:text-sm text-secondary mt-2 leading-relaxed">
-              Sign in to access the Tobeque Event Registration Portal.
+            <p className="font-body-md text-xs sm:text-sm md:text-base text-[#9D4D70] mt-2 leading-relaxed">
+              Sign in to access Tobeque Event Registration.
             </p>
           </div>
 
           {loginError && (
-            <div className="mb-5 p-3.5 bg-red-50 border border-red-200 text-red-700 font-body-md text-xs leading-relaxed">
+            <div className="mb-5 p-3.5 md:p-4 bg-red-50 border border-red-200 text-red-700 font-body-md text-xs md:text-sm leading-relaxed">
               {loginError}
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="space-y-4 sm:space-y-5">
+          <form onSubmit={handleLogin} className="space-y-4 sm:space-y-5 md:space-y-6">
             <div>
               <label
                 htmlFor="event-mgr-identifier"
-                className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary mb-2"
+                className="block font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-[0.18em] text-[#9D4D70] mb-2"
               >
                 Username or Email
               </label>
@@ -419,14 +416,14 @@ export function EventRegistrationPage() {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="Enter username or email"
-                className="w-full min-h-[44px] rounded-none border border-outline-variant bg-surface px-3.5 py-2.5 font-body-md text-base sm:text-sm text-primary focus:outline-none focus:border-primary transition-colors"
+                className={`w-full ${EVENT_INPUT_BASE}`}
               />
             </div>
 
             <div>
               <label
                 htmlFor="event-mgr-password"
-                className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary mb-2"
+                className="block font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-[0.18em] text-[#9D4D70] mb-2"
               >
                 Password
               </label>
@@ -439,12 +436,12 @@ export function EventRegistrationPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter password"
-                  className="w-full min-h-[44px] rounded-none border border-outline-variant bg-surface px-3.5 py-2.5 pr-16 font-body-md text-base sm:text-sm text-primary focus:outline-none focus:border-primary transition-colors"
+                  className={`w-full pr-16 ${EVENT_INPUT_BASE}`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1.5 font-label-caps text-[10px] font-bold uppercase tracking-wider text-secondary hover:text-primary cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-1.5 font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-wider text-[#9D4D70] hover:text-[#831843] cursor-pointer"
                 >
                   {showPassword ? 'Hide' : 'Show'}
                 </button>
@@ -454,13 +451,13 @@ export function EventRegistrationPage() {
             <button
               type="submit"
               disabled={loginLoading}
-              className="w-full min-h-[48px] bg-primary text-on-primary py-3.5 font-label-caps text-xs font-bold uppercase tracking-[0.22em] hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
+              className="w-full min-h-[48px] md:min-h-[56px] bg-[#9D174D] hover:bg-[#831843] text-white py-3.5 font-label-caps text-xs md:text-sm font-bold uppercase tracking-[0.22em] transition-colors disabled:opacity-60 cursor-pointer"
             >
               {loginLoading ? 'Signing In...' : 'Login'}
             </button>
           </form>
 
-          <p className="font-body-md text-[11px] text-secondary text-center mt-6 leading-relaxed">
+          <p className="font-body-md text-[11px] md:text-xs text-[#9D4D70] text-center mt-6 leading-relaxed">
             Authorized event staff only. Need access? Contact your Tobeque administrator.
           </p>
         </div>
@@ -468,128 +465,105 @@ export function EventRegistrationPage() {
     );
   }
 
-  // ── Authenticated Event Registration Portal ────────────────────────────────
+  // ── Authenticated Event Registration ───────────────────────────────────────
   return (
-    <div className="min-h-screen bg-surface-container/50 text-primary font-body-md flex flex-col overflow-x-hidden">
-      {/* Portal Header (No regular website navigation or admin sidebar) */}
-      <header className="bg-surface border-b border-outline-variant px-4 sm:px-8 py-3.5 sm:py-4 flex items-center justify-between gap-3 sticky top-0 z-20">
+    <div className="min-h-screen bg-gradient-to-br from-[#FFF5F8] via-[#FCE7F3]/75 to-[#FBCFE8]/50 text-[#500724] font-body-md flex flex-col overflow-x-hidden">
+      {/* Header (No regular website navigation or admin sidebar) */}
+      <header className="bg-white/95 backdrop-blur-sm border-b border-[#F9A8D4]/70 px-4 sm:px-6 md:px-8 py-2.5 sm:py-3 flex items-center justify-between gap-3 sticky top-0 z-20">
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-0.5">
             <img
               src={logoImage}
               alt="Tobeque"
-              className="h-[13px] sm:h-[15px] w-auto object-contain shrink-0"
+              className="h-[13px] sm:h-[15px] md:h-[18px] w-auto object-contain shrink-0"
               style={{ filter: 'brightness(0)' }}
             />
-            <span className="font-label-caps text-[9px] sm:text-[10px] font-bold tracking-[0.22em] uppercase text-secondary truncate">
-              · Event Portal
-            </span>
           </div>
-          <h1 className="font-body-md text-base sm:text-lg font-semibold text-primary tracking-wide uppercase truncate">
+          <h1 className="font-body-md text-base sm:text-lg md:text-xl font-semibold text-[#831843] tracking-wide uppercase truncate">
             Event Registration
           </h1>
         </div>
-        <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
-          <div className="text-right hidden sm:block max-w-[160px] md:max-w-none">
-            <p className="font-body-md text-xs font-semibold text-primary truncate">{manager.name}</p>
-            <p className="font-label-caps text-[10px] text-secondary truncate">@{manager.username}</p>
+        <div className="flex items-center gap-3 sm:gap-5 shrink-0">
+          <div className="text-right hidden sm:block max-w-[180px] md:max-w-none">
+            <p className="font-body-md text-xs md:text-sm font-semibold text-[#500724] truncate">{manager.name}</p>
+            <p className="font-label-caps text-[10px] md:text-[11px] text-[#9D4D70] truncate">@{manager.username}</p>
           </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="min-h-[40px] border border-outline-variant px-3 sm:px-3.5 py-2 font-label-caps text-[10px] font-bold uppercase tracking-widest text-primary hover:border-primary transition-colors cursor-pointer whitespace-nowrap"
+            aria-label="Sign Out"
+            title="Sign Out"
+            className="p-1.5 text-[#9D4D70]/75 hover:text-[#831843] bg-transparent border-0 shadow-none focus:outline-none transition-colors cursor-pointer inline-flex items-center justify-center"
           >
-            Sign Out
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="w-5 h-5 md:w-[22px] md:h-[22px]"
+              aria-hidden="true"
+            >
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
           </button>
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-2xl mx-auto px-3.5 sm:px-6 py-5 sm:py-10">
+      <main className="w-full max-w-2xl md:max-w-4xl mx-auto px-3 sm:px-5 md:px-6 py-3 sm:py-5">
         {loadingEvents && events.length === 0 ? (
-          <div className="bg-surface border border-outline-variant p-8 sm:p-10 text-center space-y-3">
-            <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="font-label-caps text-[11px] text-secondary uppercase tracking-widest">
+          <div className="bg-white border border-[#F9A8D4]/80 p-6 sm:p-8 text-center space-y-3">
+            <div className="w-7 h-7 md:w-9 md:h-9 border-2 border-[#9D174D] border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="font-label-caps text-[11px] md:text-xs text-[#9D4D70] uppercase tracking-widest">
               Loading assigned events...
             </p>
           </div>
         ) : events.length === 0 && !canRegisterWithoutEvent ? (
-          <div className="bg-surface border border-outline-variant p-6 sm:p-10 text-center space-y-3">
-            <p className="font-body-md text-lg font-semibold text-primary tracking-wide uppercase">No Active Events Assigned</p>
-            <p className="font-body-md text-xs sm:text-sm text-secondary leading-relaxed max-w-md mx-auto">
+          <div className="bg-white border border-[#F9A8D4]/80 p-5 sm:p-8 text-center space-y-3">
+            <p className="font-body-md text-lg md:text-2xl font-semibold text-[#831843] tracking-wide uppercase">No Active Events Assigned</p>
+            <p className="font-body-md text-xs sm:text-sm md:text-base text-[#9D4D70] leading-relaxed max-w-lg mx-auto">
               You do not currently have any active events assigned to your account. Ask a Tobeque administrator to assign you to an active event in Event Management.
             </p>
             <button
               type="button"
               onClick={() => loadAssignedEvents(token)}
-              className="mt-2 inline-flex items-center justify-center min-h-[44px] border border-primary px-5 py-2.5 font-label-caps text-[10px] font-bold uppercase tracking-widest text-primary hover:bg-primary hover:text-on-primary transition-colors cursor-pointer"
+              className="mt-2 inline-flex items-center justify-center min-h-[44px] md:min-h-[48px] border border-[#9D174D] px-5 md:px-6 py-2.5 font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-widest text-[#9D174D] hover:bg-[#9D174D] hover:text-white transition-colors cursor-pointer"
             >
               Refresh Events
             </button>
           </div>
         ) : (
-          <div className="bg-surface border border-outline-variant shadow-sm p-5 sm:p-8">
-            {/* Step Progress Indicator */}
-            <div className="grid grid-cols-3 gap-2 mb-5 pb-4 border-b border-outline-variant">
-              {(
-                [
-                  { id: 'form', label: '1. Details' },
-                  { id: 'otp', label: '2. Verify OTP' },
-                  { id: 'success', label: '3. Assigned' },
-                ] as Array<{ id: PortalStep; label: string }>
-              ).map((s) => {
-                const active = step === s.id;
-                const completed =
-                  (step === 'otp' && s.id === 'form') ||
-                  (step === 'success' && s.id !== 'success');
-                return (
-                  <div
-                    key={s.id}
-                    className={`text-center py-2 px-1.5 border font-label-caps text-[10px] uppercase tracking-wider transition-colors ${
-                      active
-                        ? 'bg-primary text-on-primary border-primary font-bold'
-                        : completed
-                        ? 'bg-surface-container text-primary border-outline-variant font-semibold'
-                        : 'bg-surface text-secondary border-outline-variant'
-                    }`}
-                  >
-                    {s.label}
-                  </div>
-                );
-              })}
-            </div>
-
+          <div className="bg-white border border-[#F9A8D4]/80 shadow-[0_12px_36px_rgba(157,23,77,0.08)] p-4 sm:p-6 md:p-7">
             {portalError && (
-              <div className="mb-5 p-3.5 bg-red-50 border border-red-200 text-red-700 font-body-md text-xs leading-relaxed">
+              <div className="mb-4 p-3 md:p-3.5 bg-red-50 border border-red-200 text-red-700 font-body-md text-xs md:text-sm leading-relaxed">
                 {portalError}
               </div>
             )}
             {portalInfo && (
-              <div className="mb-5 p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 font-body-md text-xs leading-relaxed">
+              <div className="mb-4 p-3 md:p-3.5 bg-[#FDF2F8] border border-[#F9A8D4] text-[#831843] font-body-md text-xs md:text-sm leading-relaxed">
                 {portalInfo}
               </div>
             )}
 
             {/* STEP 1: Student Registration Form */}
             {step === 'form' && (
-              <form onSubmit={handleSendOtp} className="space-y-5">
-                <div className="border-b border-outline-variant pb-4">
-                  <p className="font-label-caps text-[10px] font-bold uppercase tracking-[0.2em] text-secondary">
-                    Physical Lucky Wheel Registration
-                  </p>
-                  <h2 className="font-body-md text-lg sm:text-xl font-semibold text-primary tracking-wide mt-1">
-                    Register Student & Assign Reward
+              <form onSubmit={handleSendOtp} className="space-y-4">
+                <div className="border-b border-[#FBCFE8] pb-2.5">
+                  <h2 className="font-body-md text-base sm:text-lg md:text-xl font-semibold text-[#831843] tracking-wide">
+                    Register Student &amp; Assign Reward
                   </h2>
-                  <p className="font-body-md text-xs sm:text-sm text-secondary mt-1.5 leading-relaxed">
-                    Enter the student&apos;s details and select the winning offer from their physical wheel spin.
-                  </p>
                 </div>
 
                 {/* First Name & Last Name */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
                   <div>
                     <label
                       htmlFor="student-first-name"
-                      className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary mb-2"
+                      className="block font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-[0.18em] text-[#9D4D70] mb-1.5"
                     >
                       First Name *
                     </label>
@@ -601,40 +575,39 @@ export function EventRegistrationPage() {
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
                       placeholder="e.g. Ananya"
-                      className="w-full min-h-[44px] rounded-none border border-outline-variant bg-surface px-3.5 py-2.5 font-body-md text-base sm:text-sm text-primary focus:outline-none focus:border-primary"
+                      className={`w-full ${EVENT_INPUT_BASE}`}
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="student-last-name"
-                      className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary mb-2"
+                      className="block font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-[0.18em] text-[#9D4D70] mb-1.5"
                     >
-                      Last Name *
+                      Last Name (Optional)
                     </label>
                     <input
                       id="student-last-name"
                       type="text"
                       autoComplete="family-name"
-                      required
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
                       placeholder="e.g. Verma"
-                      className="w-full min-h-[44px] rounded-none border border-outline-variant bg-surface px-3.5 py-2.5 font-body-md text-base sm:text-sm text-primary focus:outline-none focus:border-primary"
+                      className={`w-full ${EVENT_INPUT_BASE}`}
                     />
                   </div>
                 </div>
 
                 {/* Mobile & Email */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
                   <div>
                     <label
                       htmlFor="student-phone"
-                      className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary mb-2"
+                      className="block font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-[0.18em] text-[#9D4D70] mb-1.5"
                     >
                       Mobile Number *
                     </label>
                     <div className="flex w-full">
-                      <span className="inline-flex items-center shrink-0 min-h-[44px] px-3 border border-r-0 border-outline-variant bg-surface-container font-label-caps text-xs font-semibold text-primary">
+                      <span className="inline-flex items-center justify-center shrink-0 h-[46px] md:h-[50px] px-3.5 border border-r-0 border-[#F9A8D4] bg-[#FDF2F8] font-label-caps text-xs md:text-sm font-semibold text-[#831843]">
                         +91
                       </span>
                       <input
@@ -647,7 +620,7 @@ export function EventRegistrationPage() {
                         value={phone}
                         onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                         placeholder="10-digit mobile number"
-                        className="min-w-0 flex-1 min-h-[44px] rounded-none border border-outline-variant bg-surface px-3.5 py-2.5 font-body-md text-base sm:text-sm text-primary focus:outline-none focus:border-primary"
+                        className={`min-w-0 flex-1 ${EVENT_INPUT_BASE}`}
                       />
                     </div>
                   </div>
@@ -655,7 +628,7 @@ export function EventRegistrationPage() {
                   <div>
                     <label
                       htmlFor="student-email"
-                      className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary mb-2"
+                      className="block font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-[0.18em] text-[#9D4D70] mb-1.5"
                     >
                       Email Address *
                     </label>
@@ -668,7 +641,7 @@ export function EventRegistrationPage() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="student@example.com"
-                      className="w-full min-h-[44px] rounded-none border border-outline-variant bg-surface px-3.5 py-2.5 font-body-md text-base sm:text-sm text-primary focus:outline-none focus:border-primary"
+                      className={`w-full ${EVENT_INPUT_BASE}`}
                     />
                   </div>
                 </div>
@@ -676,24 +649,24 @@ export function EventRegistrationPage() {
                 {/* Winning Promotional Code Selection */}
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <label className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary">
-                      Winning Promotional Code (From Physical Wheel) *
+                    <label className="block font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-[0.18em] text-[#9D4D70]">
+                      Winning Promotional Code *
                     </label>
                     <button
                       type="button"
                       onClick={() => loadAssignedEvents(token)}
                       disabled={loadingEvents}
-                      className="font-label-caps text-[10px] font-bold uppercase tracking-wider text-secondary hover:text-primary underline cursor-pointer disabled:opacity-50"
+                      className="font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-wider text-[#9D4D70] hover:text-[#831843] underline cursor-pointer disabled:opacity-50"
                     >
                       {loadingEvents ? 'Refreshing...' : 'Refresh'}
                     </button>
                   </div>
                   {availablePromos.length === 0 ? (
-                    <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-800 font-body-md text-xs">
+                    <div className="p-3 md:p-4 bg-[#FDF2F8] border border-[#F9A8D4] text-[#831843] font-body-md text-xs md:text-sm">
                       No eligible promotional offers are currently enabled for the event form. Enable &quot;Show on Event Registration Form&quot; in Admin Panel → Promo Codes.
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {availablePromos.map((promo) => {
                         const selected = selectedCouponId === promo.id;
                         return (
@@ -701,29 +674,29 @@ export function EventRegistrationPage() {
                             key={promo.id}
                             type="button"
                             onClick={() => setSelectedCouponId(promo.id)}
-                            className={`text-left min-h-[58px] p-3.5 border transition-colors cursor-pointer active:scale-[0.99] ${
+                            className={`text-left min-h-[58px] md:min-h-[68px] p-3 md:p-4 border transition-colors cursor-pointer active:scale-[0.99] ${
                               selected
-                                ? 'border-primary bg-primary text-on-primary'
-                                : 'border-outline-variant bg-surface text-primary hover:border-primary'
+                                ? 'border-[#9D174D] bg-[#9D174D] text-white'
+                                : 'border-[#F9A8D4]/80 bg-[#FFF9FB] text-[#500724] hover:border-[#9D174D]'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-label-caps text-xs font-bold tracking-wider uppercase truncate">
+                              <span className="font-label-caps text-xs md:text-sm font-bold tracking-wider uppercase truncate">
                                 {promo.code}
                               </span>
                               <span
-                                className={`shrink-0 font-label-caps text-[10px] font-bold px-2 py-0.5 uppercase ${
+                                className={`shrink-0 font-label-caps text-[10px] md:text-xs font-bold px-2.5 py-0.5 uppercase ${
                                   selected
-                                    ? 'bg-white/20 text-on-primary'
-                                    : 'bg-surface-container text-primary'
+                                    ? 'bg-white/20 text-white'
+                                    : 'bg-[#FCE7F3] text-[#9D174D]'
                                 }`}
                               >
                                 {promo.discountLabel}
                               </span>
                             </div>
                             <p
-                              className={`font-body-md text-[11px] mt-1 ${
-                                selected ? 'text-white/80' : 'text-secondary'
+                              className={`font-body-md text-[11px] md:text-xs mt-1 ${
+                                selected ? 'text-white/85' : 'text-[#9D4D70]'
                               }`}
                             >
                               {promo.code} — {promo.discountLabel}
@@ -739,7 +712,7 @@ export function EventRegistrationPage() {
                 <button
                   type="submit"
                   disabled={submitting || availablePromos.length === 0}
-                  className="w-full min-h-[48px] bg-primary text-on-primary py-4 font-label-caps text-xs font-bold uppercase tracking-[0.22em] hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer"
+                  className="w-full min-h-[46px] md:min-h-[52px] bg-[#9D174D] hover:bg-[#831843] text-white py-3.5 font-label-caps text-xs md:text-sm font-bold uppercase tracking-[0.22em] transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   {submitting ? 'Sending OTP...' : 'Send OTP'}
                 </button>
@@ -748,26 +721,23 @@ export function EventRegistrationPage() {
 
             {/* STEP 2: OTP Verification */}
             {step === 'otp' && (
-              <form onSubmit={handleVerifyOtp} className="space-y-5">
-                <div className="border-b border-outline-variant pb-4">
-                  <p className="font-label-caps text-[10px] font-bold uppercase tracking-[0.2em] text-secondary">
-                    Step 2 · Verify Student Mobile
-                  </p>
-                  <h2 className="font-body-md text-lg sm:text-xl font-semibold text-primary tracking-wide mt-1">
+              <form onSubmit={handleVerifyOtp} className="space-y-4">
+                <div className="border-b border-[#FBCFE8] pb-3">
+                  <h2 className="font-body-md text-lg sm:text-xl md:text-2xl font-semibold text-[#831843] tracking-wide">
                     Enter Verification OTP
                   </h2>
-                  <p className="font-body-md text-xs sm:text-sm text-secondary mt-1.5 leading-relaxed">
-                    Ask <strong className="text-primary">{`${firstName} ${lastName}`.trim()}</strong> for the 6-digit OTP sent to{' '}
-                    <strong className="text-primary whitespace-nowrap">{normalizedPhone}</strong>.
+                  <p className="font-body-md text-xs sm:text-sm md:text-base text-[#9D4D70] mt-1.5 leading-relaxed">
+                    Ask <strong className="text-[#500724]">{`${firstName} ${lastName}`.trim()}</strong> for the 6-digit OTP sent to{' '}
+                    <strong className="text-[#500724] whitespace-nowrap">{normalizedPhone}</strong>.
                   </p>
                 </div>
 
-                <div className="p-3.5 bg-surface-container/60 border border-outline-variant font-body-md text-xs space-y-2">
+                <div className="p-3.5 md:p-5 bg-[#FDF2F8] border border-[#F9A8D4]/80 font-body-md text-xs md:text-sm space-y-2">
                   <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
-                    <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">
+                    <span className="font-label-caps text-[10px] md:text-xs uppercase tracking-wider text-[#9D4D70]">
                       Winning Offer
                     </span>
-                    <span className="font-bold text-primary">
+                    <span className="font-bold text-[#831843]">
                       {selectedPromo?.code} — {selectedPromo?.discountLabel}
                     </span>
                   </div>
@@ -776,7 +746,7 @@ export function EventRegistrationPage() {
                 <div>
                   <label
                     htmlFor="student-otp"
-                    className="block font-label-caps text-[10px] font-bold uppercase tracking-[0.18em] text-secondary mb-2"
+                    className="block font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-[0.18em] text-[#9D4D70] mb-2"
                   >
                     6-Digit OTP *
                   </label>
@@ -791,19 +761,19 @@ export function EventRegistrationPage() {
                     value={otp}
                     onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="Enter 6-digit OTP"
-                    className="w-full min-h-[52px] rounded-none border border-outline-variant bg-surface px-3 sm:px-4 py-3 text-center font-body-md text-lg sm:text-xl font-bold tracking-[0.25em] sm:tracking-[0.4em] text-primary focus:outline-none focus:border-primary"
+                    className={`w-full text-center font-bold tracking-[0.25em] sm:tracking-[0.35em] ${EVENT_INPUT_BASE} !text-lg sm:!text-xl placeholder:!text-[13px] placeholder:!font-normal placeholder:!tracking-normal`}
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full min-h-[48px] bg-primary text-on-primary py-4 font-label-caps text-xs font-bold uppercase tracking-[0.22em] hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer"
+                  className="w-full min-h-[48px] md:min-h-[56px] bg-[#9D174D] hover:bg-[#831843] text-white py-4 font-label-caps text-xs md:text-sm font-bold uppercase tracking-[0.22em] transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   {submitting ? 'Verifying & Assigning Reward...' : 'Verify OTP & Complete Registration'}
                 </button>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1 font-body-md text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1 font-body-md text-xs md:text-sm">
                   <button
                     type="button"
                     onClick={() => {
@@ -811,7 +781,7 @@ export function EventRegistrationPage() {
                       setPortalError('');
                       setPortalInfo('');
                     }}
-                    className="min-h-[40px] py-2 font-label-caps text-[11px] uppercase tracking-wider text-secondary hover:text-primary underline cursor-pointer"
+                    className="min-h-[40px] py-2 font-label-caps text-[11px] md:text-xs uppercase tracking-wider text-[#9D4D70] hover:text-[#831843] underline cursor-pointer"
                   >
                     ← Edit Details
                   </button>
@@ -819,7 +789,7 @@ export function EventRegistrationPage() {
                     type="button"
                     disabled={resendCooldown > 0 || submitting}
                     onClick={handleResendOtp}
-                    className="min-h-[40px] py-2 font-label-caps text-[11px] font-bold uppercase tracking-wider text-primary disabled:text-secondary cursor-pointer"
+                    className="min-h-[40px] py-2 font-label-caps text-[11px] md:text-xs font-bold uppercase tracking-wider text-[#9D174D] disabled:text-[#C08497] cursor-pointer"
                   >
                     {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}
                   </button>
@@ -830,81 +800,81 @@ export function EventRegistrationPage() {
             {/* STEP 3: Registration Success Screen */}
             {step === 'success' && completedReg && (
               <div className="space-y-6">
-                <div className="text-center border-b border-outline-variant pb-5 sm:pb-6">
-                  <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-3 text-xl font-bold">
+                <div className="text-center border-b border-[#FBCFE8] pb-5 sm:pb-6">
+                  <div className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-[#FCE7F3] text-[#9D174D] flex items-center justify-center mx-auto mb-3 text-xl md:text-2xl font-bold">
                     ✓
                   </div>
-                  <h2 className="font-body-md text-lg sm:text-xl font-semibold text-primary tracking-wide leading-snug">
+                  <h2 className="font-body-md text-lg sm:text-xl md:text-2xl font-semibold text-[#831843] tracking-wide leading-snug">
                     Congratulations! Registration Completed Successfully.
                   </h2>
-                  <p className="font-body-md text-xs sm:text-sm text-secondary mt-1.5 leading-relaxed">
+                  <p className="font-body-md text-xs sm:text-sm md:text-base text-[#9D4D70] mt-1.5 leading-relaxed">
                     The shared promotional code has been assigned to the student&apos;s verified Tobeque account.
                   </p>
                 </div>
 
-                <div className="bg-surface-container/60 border border-outline-variant p-4 sm:p-5 space-y-3.5 font-body-md text-xs">
+                <div className="bg-[#FDF2F8] border border-[#F9A8D4]/80 p-4 sm:p-5 md:p-7 space-y-3.5 md:space-y-4 font-body-md text-xs md:text-sm">
                   <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
-                    <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">
+                    <span className="font-label-caps text-[10px] md:text-xs uppercase tracking-wider text-[#9D4D70]">
                       First Name
                     </span>
-                    <span className="font-semibold text-primary sm:text-right break-words">
+                    <span className="font-semibold text-[#500724] sm:text-right break-words">
                       {completedReg.firstName || completedReg.studentName}
                     </span>
                   </div>
                   {completedReg.lastName && (
                     <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
-                      <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">
+                      <span className="font-label-caps text-[10px] md:text-xs uppercase tracking-wider text-[#9D4D70]">
                         Last Name
                       </span>
-                      <span className="font-semibold text-primary sm:text-right break-words">
+                      <span className="font-semibold text-[#500724] sm:text-right break-words">
                         {completedReg.lastName}
                       </span>
                     </div>
                   )}
                   <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
-                    <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">
+                    <span className="font-label-caps text-[10px] md:text-xs uppercase tracking-wider text-[#9D4D70]">
                       Verified Mobile Number
                     </span>
-                    <span className="font-semibold text-primary sm:text-right">{completedReg.phone}</span>
+                    <span className="font-semibold text-[#500724] sm:text-right">{completedReg.phone}</span>
                   </div>
                   <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
-                    <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">
+                    <span className="font-label-caps text-[10px] md:text-xs uppercase tracking-wider text-[#9D4D70]">
                       Winning Promotional Offer
                     </span>
-                    <span className="font-bold text-primary sm:text-right">{completedReg.discountLabel}</span>
+                    <span className="font-bold text-[#831843] sm:text-right">{completedReg.discountLabel}</span>
                   </div>
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-3 border-t border-outline-variant">
-                    <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-3 border-t border-[#FBCFE8]">
+                    <span className="font-label-caps text-[10px] md:text-xs uppercase tracking-wider text-[#9D4D70]">
                       Promotional Code
                     </span>
                     <div className="flex items-center gap-2">
-                      <span className="font-label-caps font-bold text-sm tracking-[0.12em] bg-surface border border-outline-variant px-3 py-1.5 text-primary uppercase">
+                      <span className="font-label-caps font-bold text-sm md:text-base tracking-[0.12em] bg-white border border-[#F9A8D4] px-3 py-1.5 text-[#831843] uppercase">
                         {completedReg.promoCode}
                       </span>
                       <button
                         type="button"
                         onClick={handleCopyCode}
-                        className="min-h-[36px] border border-primary px-3 py-1.5 font-label-caps text-[10px] font-bold uppercase tracking-wider text-primary hover:bg-primary hover:text-on-primary transition-colors cursor-pointer"
+                        className="min-h-[36px] md:min-h-[42px] border border-[#9D174D] px-3.5 py-1.5 font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-wider text-[#9D174D] hover:bg-[#9D174D] hover:text-white transition-colors cursor-pointer"
                       >
                         {copiedCode ? 'Copied' : 'Copy'}
                       </button>
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-4">
-                    <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">
+                    <span className="font-label-caps text-[10px] md:text-xs uppercase tracking-wider text-[#9D4D70]">
                       Assignment Status
                     </span>
-                    <span className="px-2.5 py-0.5 bg-blue-50 text-blue-700 font-label-caps font-bold uppercase text-[10px] tracking-wider">
+                    <span className="px-2.5 py-0.5 bg-[#FCE7F3] text-[#831843] font-label-caps font-bold uppercase text-[10px] md:text-xs tracking-wider">
                       {completedReg.assignmentStatus}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-4">
-                    <span className="font-label-caps text-[10px] uppercase tracking-wider text-secondary">
+                    <span className="font-label-caps text-[10px] md:text-xs uppercase tracking-wider text-[#9D4D70]">
                       Confirmation SMS
                     </span>
                     <div className="flex items-center gap-2">
                       <span
-                        className={`px-2.5 py-0.5 font-label-caps font-bold uppercase text-[10px] tracking-wider ${
+                        className={`px-2.5 py-0.5 font-label-caps font-bold uppercase text-[10px] md:text-xs tracking-wider ${
                           completedReg.smsStatus === 'sent'
                             ? 'bg-emerald-50 text-emerald-700'
                             : 'bg-amber-50 text-amber-700'
@@ -917,7 +887,7 @@ export function EventRegistrationPage() {
                           type="button"
                           disabled={retryingSms}
                           onClick={handleRetrySms}
-                          className="underline font-label-caps text-[10px] font-semibold uppercase text-primary cursor-pointer"
+                          className="underline font-label-caps text-[10px] md:text-xs font-semibold uppercase text-[#9D174D] cursor-pointer"
                         >
                           {retryingSms ? 'Retrying...' : 'Retry SMS'}
                         </button>
@@ -925,7 +895,7 @@ export function EventRegistrationPage() {
                     </div>
                   </div>
                   {completedReg.smsError && (
-                    <p className="font-body-md text-[11px] text-amber-700 bg-amber-50 p-2.5 border border-amber-200">
+                    <p className="font-body-md text-[11px] md:text-xs text-amber-700 bg-amber-50 p-2.5 border border-amber-200">
                       SMS Notice: {completedReg.smsError}
                     </p>
                   )}
@@ -934,7 +904,7 @@ export function EventRegistrationPage() {
                 <button
                   type="button"
                   onClick={handleRegisterNextStudent}
-                  className="w-full min-h-[48px] bg-primary text-on-primary py-4 font-label-caps text-xs font-bold uppercase tracking-[0.22em] hover:opacity-90 transition-opacity cursor-pointer"
+                  className="w-full min-h-[48px] md:min-h-[56px] bg-[#9D174D] hover:bg-[#831843] text-white py-4 font-label-caps text-xs md:text-sm font-bold uppercase tracking-[0.22em] transition-colors cursor-pointer"
                 >
                   Register Next Student
                 </button>

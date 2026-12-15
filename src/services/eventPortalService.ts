@@ -148,7 +148,7 @@ export async function sendRegistrationOtp(
     eventId?: string;
     couponId: string;
     firstName: string;
-    lastName: string;
+    lastName?: string;
     phone: string;
     email: string;
   }

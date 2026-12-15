@@ -274,7 +274,20 @@ export function CheckoutPage() {
   const [orderNotes, setOrderNotes] = useState('');
 
   /* ─── Address Toggle ─── */
-  const [addressSource, setAddressSource] = useState<'profile' | 'new'>('profile');
+  const hasSavedAddress = Boolean(
+    user?.address?.trim() ||
+    user?.city?.trim() ||
+    user?.state?.trim() ||
+    user?.zipCode?.trim()
+  );
+  const [addressSource, setAddressSource] = useState<'profile' | 'new'>(() =>
+    user?.address?.trim() ||
+    user?.city?.trim() ||
+    user?.state?.trim() ||
+    user?.zipCode?.trim()
+      ? 'profile'
+      : 'new'
+  );
   const [saveAddressToProfile, setSaveAddressToProfile] = useState(true);
 
   /* ─── Shipping state ─── */
@@ -312,7 +325,8 @@ export function CheckoutPage() {
 
   /* ─── Sync user data on open ─── */
   useEffect(() => {
-    if (user && addressSource === 'profile') {
+    if (!user) return;
+    if (addressSource === 'profile') {
       setBillingName(
         user.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : ''
       );
@@ -324,7 +338,7 @@ export function CheckoutPage() {
       setBillingState(user.state || '');
       setPincodeAreas([]);
       setBillingArea('');
-      
+
       if (user.shippingAddress || user.shippingCity || user.shippingState || user.shippingZipCode) {
         setShipDifferent(true);
         setShippingName(user.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : '');
@@ -335,6 +349,10 @@ export function CheckoutPage() {
       } else {
         setShipDifferent(false);
       }
+    } else {
+      setBillingName((prev) => prev || (user.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : ''));
+      setBillingEmail((prev) => prev || user.email || '');
+      setBillingPhone((prev) => prev || user.phone || '');
     }
   }, [user, addressSource]);
 
@@ -510,7 +528,8 @@ export function CheckoutPage() {
 
   const isFreeShippingApplied = !!appliedCoupon?.freeShipping;
   const effectiveCodFee = isFreeShippingApplied ? 0 : (paymentMethod === 'cod' ? codFee : 0);
-  const cartTotal = cartSubtotal - discountAmount + shippingCost + effectiveCodFee;
+  // shippingCost returned by /shipping/calculate (and free-threshold override) already includes codFee
+  const cartTotal = cartSubtotal - discountAmount + shippingCost;
 
   /* ─── Calculate shipping whenever pincode or payment method changes ─── */
   const deliveryPincode = shipDifferent ? shippingPincode : billingPincode;
@@ -647,7 +666,27 @@ export function CheckoutPage() {
     purchaseTrackedRef.current = false;
 
     try {
-      if (addressSource === 'new' && saveAddressToProfile) {
+      const addressChangedFromProfile = hasSavedAddress && addressSource === 'profile' && (
+        billingStreet.trim() !== (user?.address || '').trim() ||
+        billingPincode.trim() !== (user?.zipCode || '').trim() ||
+        billingCity.trim() !== (user?.city || '').trim() ||
+        billingState.trim() !== (user?.state || '').trim() ||
+        Boolean(user?.shippingAddress?.trim() || user?.shippingZipCode?.trim()) !== shipDifferent ||
+        (shipDifferent && (
+          shippingStreet.trim() !== (user?.shippingAddress || '').trim() ||
+          shippingPincode.trim() !== (user?.shippingZipCode || '').trim() ||
+          shippingCity.trim() !== (user?.shippingCity || '').trim() ||
+          shippingState.trim() !== (user?.shippingState || '').trim()
+        ))
+      );
+
+      const shouldSaveAddress =
+        !hasSavedAddress ||
+        (addressSource === 'new' && saveAddressToProfile) ||
+        addressChangedFromProfile;
+
+      const persistOrderAddressToProfile = async () => {
+        if (!shouldSaveAddress || !token) return;
         try {
           const updatedUser = await updateUserProfile(token, {
             firstName: billingName.split(' ')[0] || '',
@@ -657,12 +696,16 @@ export function CheckoutPage() {
             city: billingCity || '',
             state: billingState || '',
             zipCode: billingPincode || '',
+            shippingAddress: shipDifferent ? shippingStreet : '',
+            shippingCity: shipDifferent ? shippingCity : '',
+            shippingState: shipDifferent ? shippingState : '',
+            shippingZipCode: shipDifferent ? shippingPincode : '',
           });
           updateUser(updatedUser);
         } catch (err) {
           console.error("Failed to save address to profile", err);
         }
-      }
+      };
 
       const items = cart.map((item) => {
         const priceStr = String(item.price || '').replace(/[^0-9.-]+/g, '');
@@ -706,7 +749,7 @@ export function CheckoutPage() {
           transaction_id: String(orderId),
           value: cartTotal,
           currency: storeCurrency || 'INR',
-          shipping: shippingCost + effectiveCodFee,
+          shipping: shippingCost,
           coupon: appliedCoupon?.code,
           items: cart,
         });
@@ -731,6 +774,7 @@ export function CheckoutPage() {
           fbc: getFbc(),
         } as any);
 
+        await persistOrderAddressToProfile();
         trackCompletedPurchase(codResult);
 
         clearCart();
@@ -765,6 +809,7 @@ export function CheckoutPage() {
             fbp: getFbp(),
             fbc: getFbc(),
           });
+          await persistOrderAddressToProfile();
           trackCompletedPurchase(zeroResult, 'order_zero_discount');
           clearCart();
           setIsSubmittingOrder(false);
@@ -802,6 +847,7 @@ export function CheckoutPage() {
                 fbc: getFbc(),
               });
 
+              await persistOrderAddressToProfile();
               trackCompletedPurchase(verifyResult, response.razorpay_order_id || response.razorpay_payment_id);
 
               clearCart();
@@ -1026,7 +1072,7 @@ export function CheckoutPage() {
                       </div>
                     )}
 
-                    {user && (
+                    {user && hasSavedAddress && (
                       <div className="flex gap-4 mb-2 mt-4">
                         <label className="flex items-center gap-2 cursor-pointer group">
                           <input
@@ -1060,8 +1106,8 @@ export function CheckoutPage() {
                       onChange={setBillingStreet}
                     />
 
-                    {/* Show save to profile option if entering a new address */}
-                    {addressSource === 'new' && user && (
+                    {/* Show save to profile option if entering a new address when user already has one */}
+                    {user && hasSavedAddress && addressSource === 'new' && (
                       <div className="flex items-center gap-2 mt-[-10px] mb-2 animate-in fade-in slide-in-from-top-2">
                         <input
                           type="checkbox"
@@ -1427,12 +1473,10 @@ export function CheckoutPage() {
                     <span>Subtotal (ex. tax)</span>
                     <span>{currencySymbol}{finalExTaxSubtotal.toFixed(2)}</span>
                   </div>
-                  {appliedCoupon && (
-                    <div className="flex justify-between text-green-600">
-                      <span>Discount ({appliedCoupon.code})</span>
-                      <span>−{currencySymbol}{discountAmount.toFixed(2)}</span>
-                    </div>
-                  )}
+                  <div className="flex justify-between text-secondary/70">
+                    <span>GST {taxRateLabel}</span>
+                    <span>{currencySymbol}{finalGst.toFixed(2)}</span>
+                  </div>
                   <div className="flex justify-between text-secondary/70">
                     <span>Shipping {codFee > 0 && !isFreeShippingApplied ? '(Base)' : ''}</span>
                     {isCalculatingShipping ? (
@@ -1456,15 +1500,17 @@ export function CheckoutPage() {
                       <span>+{currencySymbol}{codFee.toFixed(2)}</span>
                     </div>
                   )}
+                  {appliedCoupon && (
+                    <div className="flex justify-between text-green-600">
+                      <span>Discount ({appliedCoupon.code})</span>
+                      <span>−{currencySymbol}{discountAmount.toFixed(2)}</span>
+                    </div>
+                  )}
                   {freeShippingThreshold > 0 && shippingSource !== 'free' && (cartSubtotal - discountAmount) < freeShippingThreshold && (
                     <div className="text-[10px] text-amber-600 bg-amber-50 rounded-lg px-2 py-1.5">
                       Add {currencySymbol}{(freeShippingThreshold - (cartSubtotal - discountAmount)).toFixed(0)} more for <strong>Free Shipping!</strong>
                     </div>
                   )}
-                  <div className="flex justify-between text-secondary/70">
-                    <span>GST {taxRateLabel}</span>
-                    <span>{currencySymbol}{finalGst.toFixed(2)}</span>
-                  </div>
                   <div className="h-px bg-outline-variant/30 my-1" />
                   <div className="flex justify-between text-sm font-bold text-primary">
                     <span>Total</span>

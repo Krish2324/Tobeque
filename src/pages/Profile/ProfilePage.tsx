@@ -5,7 +5,7 @@ import { useCart } from '../../context/CartContext';
 
 import { Footer } from '../../components/Footer/Footer';
 import { Navbar } from '../../components/Navbar/Navbar';
-import { getUserOrders, updateUserProfile, uploadProfilePhoto } from '../../services/userAuthService';
+import { getUserOrders, getUserAssignedCoupons, updateUserProfile, uploadProfilePhoto, type AssignedCouponItem } from '../../services/userAuthService';
 import { useCurrency } from '../../context/CurrencyContext';
 
 const rawEnvUrl = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
@@ -30,7 +30,7 @@ interface Order {
 
 const isVideo = (url: string | undefined) => url && !!url.match(/\.(mp4|webm|ogg|mov)(\?.*)?$/i);
 
-type Tab = 'orders' | 'addresses' | 'details' | 'wishlist';
+type Tab = 'orders' | 'coupons' | 'addresses' | 'details' | 'wishlist';
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'bg-amber-50 text-amber-700 border border-amber-200',
@@ -82,6 +82,9 @@ export function ProfilePage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersError, setOrdersError] = useState('');
+  const [assignedCoupons, setAssignedCoupons] = useState<AssignedCouponItem[]>([]);
+  const [couponsLoading, setCouponsLoading] = useState(false);
+  const [copiedCouponId, setCopiedCouponId] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = "My Account | Tobeque";
@@ -218,7 +221,7 @@ export function ProfilePage() {
       .catch(() => {});
   }, [token]);
 
-  // Fetch orders on mount
+  // Fetch orders and assigned promo codes on mount
   useEffect(() => {
     if (!token || !isAuthenticated) return;
     setOrdersLoading(true);
@@ -229,6 +232,12 @@ export function ProfilePage() {
         setOrdersError(msg.toLowerCase().includes('not authorized') ? 'Login again, session expired' : msg);
       })
       .finally(() => setOrdersLoading(false));
+
+    setCouponsLoading(true);
+    getUserAssignedCoupons(token)
+      .then((data) => setAssignedCoupons(data || []))
+      .catch(() => setAssignedCoupons([]))
+      .finally(() => setCouponsLoading(false));
 
     fetchRequestMap();
   }, [token, isAuthenticated, fetchRequestMap]);
@@ -373,6 +382,7 @@ export function ProfilePage() {
             <nav className="flex flex-col gap-2 w-full">
               {[
                 { id: 'orders', icon: 'shopping_bag', label: 'Order History' },
+                { id: 'coupons', icon: 'local_offer', label: 'My Promo Codes', count: assignedCoupons.filter((c) => c.status === 'unused').length },
                 { id: 'addresses', icon: 'location_on', label: 'Saved Addresses' },
                 { id: 'details', icon: 'person', label: 'Account Details' },
                 { id: 'wishlist', icon: 'favorite', label: 'My Wishlist' }
@@ -383,7 +393,12 @@ export function ProfilePage() {
                   className={`flex items-center gap-4 px-6 py-4 text-sm font-medium rounded-2xl transition-all duration-300 w-full text-left ${activeTab === tab.id ? 'bg-primary text-on-primary shadow-md translate-x-1' : 'text-secondary/70 hover:bg-surface-container hover:text-primary'}`}
                 >
                   <span className="material-symbols-outlined text-[20px]">{tab.icon}</span>
-                  {tab.label}
+                  <span className="flex-1">{tab.label}</span>
+                  {tab.count ? (
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${activeTab === tab.id ? 'bg-white/20 text-on-primary' : 'bg-primary/10 text-primary'}`}>
+                      {tab.count}
+                    </span>
+                  ) : null}
                 </button>
               ))}
               
@@ -553,6 +568,134 @@ export function ProfilePage() {
               </div>
             )}
 
+            {/* Assigned Promo Codes Tab */}
+            {activeTab === 'coupons' && (
+              <div className="animate-in slide-in-from-bottom-4 fade-in duration-500 w-full">
+                <h1 className="text-3xl font-light tracking-[0.2em] uppercase text-primary text-center mt-6 mb-2">My Promo Codes</h1>
+                <p className="text-sm text-secondary/70 text-center mb-8">Exclusive promotional offers assigned to your account. Apply them during checkout.</p>
+
+                {couponsLoading ? (
+                  <div className="flex flex-col gap-4">
+                    {[1, 2].map((i) => (
+                      <div key={i} className="bg-surface rounded-3xl border border-outline-variant/30 p-8 animate-pulse h-32 shadow-[0_4px_20px_rgb(0,0,0,0.02)]" />
+                    ))}
+                  </div>
+                ) : assignedCoupons.length === 0 ? (
+                  <div className="bg-surface rounded-3xl border border-outline-variant/30 p-16 text-center shadow-[0_4px_20px_rgb(0,0,0,0.02)] flex flex-col items-center">
+                    <div className="w-20 h-20 bg-surface-container rounded-full flex items-center justify-center mb-6 text-secondary/30">
+                      <span className="material-symbols-outlined text-4xl">local_offer</span>
+                    </div>
+                    <h3 className="font-light tracking-[0.2em] uppercase text-2xl text-primary mb-3">No promo codes yet</h3>
+                    <p className="text-secondary/60 mb-8 max-w-sm">Event promo codes assigned to your mobile number will appear here for easy use at checkout.</p>
+                    <Link to="/collection" className="bg-primary text-on-primary px-8 py-3 rounded-full text-xs font-bold tracking-widest uppercase hover:scale-105 transition-transform shadow-lg shadow-primary/20">
+                      Explore Collection
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {assignedCoupons.map((item) => {
+                      const c = item.coupon;
+                      const expDate = c.expiryDate ? new Date(c.expiryDate) : null;
+                      if (expDate && expDate.getUTCHours() === 0 && expDate.getUTCMinutes() === 0 && expDate.getUTCSeconds() === 0) {
+                        expDate.setUTCHours(23, 59, 59, 999);
+                      }
+                      const isExpired = Boolean(expDate && expDate < new Date());
+                      const isAvailable = item.status === 'unused' && c.status && !isExpired;
+                      const discountLabel =
+                        c.type === 'percentage'
+                          ? `${c.discountValue}% OFF`
+                          : `${currencySymbol}${c.discountValue} OFF`;
+
+                      const badgeClass =
+                        item.status === 'redeemed'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : isAvailable
+                          ? 'bg-blue-50 text-blue-700 border-blue-200'
+                          : 'bg-gray-100 text-gray-600 border-gray-200';
+
+                      const statusText =
+                        item.status === 'redeemed'
+                          ? 'Redeemed'
+                          : !c.status
+                          ? 'Inactive'
+                          : isExpired
+                          ? 'Expired'
+                          : item.status === 'unused'
+                          ? 'Available to Use'
+                          : item.status;
+
+                      return (
+                        <div
+                          key={item.id}
+                          className="bg-surface rounded-3xl border border-outline-variant/30 p-6 sm:p-7 shadow-[0_4px_20px_rgb(0,0,0,0.02)] flex flex-col justify-between gap-5"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <span className="text-[10px] uppercase tracking-widest font-bold text-secondary/60 block mb-1">
+                                Event Reward
+                              </span>
+                              <div className="text-2xl font-light tracking-wider uppercase text-primary">
+                                {discountLabel}
+                              </div>
+                            </div>
+                            <span className={`px-3 py-1 rounded-full text-[10px] uppercase tracking-widest font-bold border ${badgeClass}`}>
+                              {statusText}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-3 bg-surface-container/60 border border-outline-variant/40 rounded-2xl px-4 py-3">
+                            <span className="font-mono text-base font-bold tracking-[0.15em] text-primary uppercase">
+                              {c.code}
+                            </span>
+                            {isAvailable && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await navigator.clipboard.writeText(c.code);
+                                    setCopiedCouponId(item.id);
+                                    setTimeout(() => setCopiedCouponId((prev) => (prev === item.id ? null : prev)), 2000);
+                                  } catch {
+                                    // Clipboard fallback ignored
+                                  }
+                                }}
+                                className="px-3.5 py-1.5 rounded-full bg-primary text-on-primary text-[10px] font-bold uppercase tracking-widest hover:opacity-90 transition-opacity cursor-pointer"
+                              >
+                                {copiedCouponId === item.id ? 'Copied!' : 'Copy Code'}
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="text-xs text-secondary/75 space-y-1">
+                            {c.minOrderAmount > 0 && (
+                              <p>Minimum order: <strong className="text-primary">{currencySymbol}{c.minOrderAmount}</strong></p>
+                            )}
+                            {c.maxDiscountAmount ? (
+                              <p>Max discount: <strong className="text-primary">{currencySymbol}{c.maxDiscountAmount}</strong></p>
+                            ) : null}
+                            {c.freeShipping && <p className="text-emerald-700 font-medium">Includes Free Shipping</p>}
+                            <p>Valid until: <strong className="text-primary">{c.expiryDate ? new Date(c.expiryDate).toLocaleDateString() : '-'}</strong></p>
+                            {item.redeemedOrder?.orderNumber && (
+                              <p className="text-emerald-700 font-semibold">Redeemed on Order #{item.redeemedOrder.orderNumber}</p>
+                            )}
+                          </div>
+
+                          {isAvailable && (
+                            <Link
+                              to="/collection"
+                              className="w-full text-center py-2.5 rounded-full border border-primary text-primary text-[10px] font-bold uppercase tracking-widest hover:bg-primary hover:text-on-primary transition-colors"
+                            >
+                              Shop &amp; Apply at Checkout
+                            </Link>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Addresses Tab */}
             {activeTab === 'addresses' && (
               <div className="animate-in slide-in-from-bottom-4 fade-in duration-500">
@@ -656,13 +799,12 @@ export function ProfilePage() {
                           type="text"
                           name="lastName"
                           id="lastName"
-                          required
                           value={formData.lastName}
                           onChange={handleInputChange}
                           className="peer w-full bg-transparent border-b border-outline-variant py-2 text-primary text-sm focus:border-primary focus:outline-none transition-colors placeholder-transparent"
                           placeholder="Last name"
                         />
-                        <label htmlFor="lastName" className="absolute left-0 -top-3.5 text-[10px] font-bold tracking-widest uppercase text-secondary/50 transition-all peer-placeholder-shown:text-sm peer-placeholder-shown:text-secondary/70 peer-placeholder-shown:top-2 peer-placeholder-shown:normal-case peer-placeholder-shown:tracking-normal peer-placeholder-shown:font-normal peer-focus:-top-3.5 peer-focus:text-[10px] peer-focus:font-bold peer-focus:tracking-widest peer-focus:uppercase peer-focus:text-primary">Last name *</label>
+                        <label htmlFor="lastName" className="absolute left-0 -top-3.5 text-[10px] font-bold tracking-widest uppercase text-secondary/50 transition-all peer-placeholder-shown:text-sm peer-placeholder-shown:text-secondary/70 peer-placeholder-shown:top-2 peer-placeholder-shown:normal-case peer-placeholder-shown:tracking-normal peer-placeholder-shown:font-normal peer-focus:-top-3.5 peer-focus:text-[10px] peer-focus:font-bold peer-focus:tracking-widest peer-focus:uppercase peer-focus:text-primary">Last name</label>
                       </div>
 
                       <div className="flex flex-col gap-2 relative md:col-span-2 pt-2">

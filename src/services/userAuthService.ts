@@ -69,6 +69,33 @@ export const getUserProfile = async (token: string): Promise<UserAuthData> => {
   return data.user;
 };
 
+export interface AssignedCouponItem {
+  id: string;
+  status: 'unused' | 'reserved' | 'redeemed' | 'revoked';
+  assignedAt: string;
+  redeemedAt?: string | null;
+  redeemedOrder?: { id?: string; orderNumber: string; createdAt: string } | null;
+  coupon: {
+    id: string;
+    code: string;
+    type: 'percentage' | 'flat' | 'fixed';
+    discountValue: number;
+    minOrderAmount: number;
+    maxDiscountAmount?: number | null;
+    expiryDate: string;
+    status: boolean;
+    freeShipping?: boolean;
+  };
+}
+
+export const getUserAssignedCoupons = async (token: string): Promise<AssignedCouponItem[]> => {
+  const res = await fetch(`${API_BASE}/assigned-coupons`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const data = await parseResponse(res, 'Failed to fetch assigned promo codes');
+  return data.coupons || [];
+};
+
 export const getUserOrders = async (token: string) => {
   const res = await fetch(`${API_BASE}/orders`, {
     headers: { Authorization: `Bearer ${token}` }

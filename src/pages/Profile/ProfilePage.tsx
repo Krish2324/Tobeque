@@ -7,6 +7,7 @@ import { Footer } from '../../components/Footer/Footer';
 import { Navbar } from '../../components/Navbar/Navbar';
 import { getUserOrders, getUserAssignedCoupons, updateUserProfile, uploadProfilePhoto, type AssignedCouponItem } from '../../services/userAuthService';
 import { useCurrency } from '../../context/CurrencyContext';
+import { resolveImageUrl } from '../../hooks/useProducts';
 
 const rawEnvUrl = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 const API_BASE = `${rawEnvUrl}/api`;
@@ -24,9 +25,64 @@ interface Order {
     productName: string;
     quantity: number;
     unitPrice: string | number;
-    product?: { name: string; thumbnail: string | null };
+    variantDetails?: { size?: string; color?: string } | null;
+    product?: {
+      name: string;
+      thumbnail: string | null;
+      images?: Array<{ imageUrl?: string; url?: string; color?: string } | string>;
+    };
   }>;
 }
+
+const getOrderItemImageSrc = (item: any): string | null => {
+  const images = Array.isArray(item?.product?.images) ? item.product.images : [];
+  const selectedColor = item?.variantDetails?.color
+    ? String(item.variantDetails.color).trim().toLowerCase()
+    : '';
+
+  let rawPath: string | null = null;
+  if (selectedColor && images.length > 0) {
+    const colorMatch = images.find(
+      (img: any) => typeof img === 'object' && img?.color && String(img.color).trim().toLowerCase() === selectedColor
+    );
+    if (colorMatch) {
+      rawPath = colorMatch.imageUrl || colorMatch.url || null;
+    }
+  }
+
+  if (!rawPath && item?.product?.thumbnail && String(item.product.thumbnail).trim()) {
+    rawPath = item.product.thumbnail;
+  }
+
+  if (!rawPath && images.length > 0) {
+    const first = images[0];
+    rawPath = typeof first === 'string' ? first : (first?.imageUrl || first?.url || null);
+  }
+
+  return rawPath && String(rawPath).trim() ? resolveImageUrl(rawPath) : null;
+};
+
+const OrderItemThumbnail: React.FC<{ item: any }> = ({ item }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  const src = getOrderItemImageSrc(item);
+
+  if (!src || imgFailed) {
+    return (
+      <div className="w-full h-full flex items-center justify-center text-secondary/30">
+        <span className="material-symbols-outlined">inventory_2</span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={item.productName}
+      onError={() => setImgFailed(true)}
+      className="w-full h-full object-cover"
+    />
+  );
+};
 
 const isVideo = (url: string | undefined) => url && !!url.match(/\.(mp4|webm|ogg|mov)(\?.*)?$/i);
 
@@ -352,7 +408,7 @@ export function ProfilePage() {
                 onClick={() => fileInputRef.current?.click()}
               >
                 {user.profilePhoto ? (
-                  <img src={`${user.profilePhoto}`} alt="Profile" className="w-full h-full object-cover" />
+                  <img src={resolveImageUrl(user.profilePhoto)} alt="Profile" className="w-full h-full object-cover" />
                 ) : (
                   <span className="material-symbols-outlined text-[64px] text-primary/20">person</span>
                 )}
@@ -488,14 +544,8 @@ export function ProfilePage() {
                           <div className="flex flex-wrap gap-4 mb-5">
                             {order.items?.map((item, idx) => (
                               <div key={idx} className="flex items-center gap-4 bg-surface-container-lowest rounded-2xl p-3 pr-6 border border-outline-variant/30">
-                                <div className="w-16 h-16 rounded-xl overflow-hidden bg-surface-container">
-                                  {item.product?.thumbnail ? (
-                                    <img src={item.product.thumbnail} alt={item.productName} className="w-full h-full object-cover" />
-                                  ) : (
-                                    <div className="w-full h-full flex items-center justify-center text-secondary/30">
-                                      <span className="material-symbols-outlined">inventory_2</span>
-                                    </div>
-                                  )}
+                                <div className="w-16 h-16 rounded-xl overflow-hidden bg-surface-container shrink-0">
+                                  <OrderItemThumbnail item={item} />
                                 </div>
                                 <div>
                                   <p className="text-sm font-medium text-primary line-clamp-1">{item.productName}</p>
@@ -1248,13 +1298,7 @@ export function ProfilePage() {
                   {orderDetailsModal.order.items?.map((item: any, idx: number) => (
                     <div key={idx} className="flex gap-4 p-3 rounded-2xl border border-outline-variant/30">
                       <div className="w-16 h-16 rounded-xl overflow-hidden bg-surface-container shrink-0">
-                        {item.product?.thumbnail ? (
-                          <img src={item.product.thumbnail} alt={item.productName} className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-secondary/30">
-                            <span className="material-symbols-outlined">inventory_2</span>
-                          </div>
-                        )}
+                        <OrderItemThumbnail item={item} />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-primary truncate">{item.productName}</p>

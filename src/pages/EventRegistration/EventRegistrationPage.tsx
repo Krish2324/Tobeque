@@ -8,9 +8,11 @@ import {
   fetchEventManagerMe,
   logoutEventManager,
   fetchEventPortalData,
-  sendRegistrationOtp,
-  resendRegistrationOtp,
-  verifyRegistrationOtp,
+  submitEventRegistration,
+  // OTP flow preserved (commented out for direct submission)
+  // sendRegistrationOtp,
+  // resendRegistrationOtp,
+  // verifyRegistrationOtp,
   retryRegistrationSms,
   type EventManagerProfile,
   type PortalEvent,
@@ -18,7 +20,7 @@ import {
   type EventRegistrationResult,
 } from '../../services/eventPortalService';
 
-type PortalStep = 'form' | 'otp' | 'success';
+type PortalStep = 'form' | 'success'; // 'form' | 'otp' | 'success' when OTP flow enabled
 
 const EVENT_INPUT_BASE =
   'h-[46px] md:h-[50px] rounded-none border border-[#F9A8D4] bg-white px-3.5 font-body-md text-base text-[#500724] placeholder-[#C08497] placeholder:text-[13px] placeholder:font-normal placeholder:tracking-normal focus:outline-none focus:border-[#9D174D] transition-colors';
@@ -48,10 +50,12 @@ export function EventRegistrationPage() {
   const [email, setEmail] = useState('');
 
   const [step, setStep] = useState<PortalStep>('form');
+  /* OTP verification state preserved (commented out for direct submission)
   const [registrationId, setRegistrationId] = useState('');
   const [normalizedPhone, setNormalizedPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
+  */
   const [submitting, setSubmitting] = useState(false);
   const [portalError, setPortalError] = useState('');
   const [portalInfo, setPortalInfo] = useState('');
@@ -159,7 +163,7 @@ export function EventRegistrationPage() {
     return () => window.removeEventListener('focus', handleFocus);
   }, [token, manager, loadAssignedEvents]);
 
-  // Countdown timer for OTP resend
+  /* Countdown timer for OTP resend (commented out for direct submission)
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = setInterval(() => {
@@ -167,10 +171,11 @@ export function EventRegistrationPage() {
     }, 1000);
     return () => clearInterval(timer);
   }, [resendCooldown]);
+  */
 
   const selectedEvent = events.find((ev) => ev.id === selectedEventId) || null;
   const availablePromos = selectedEvent ? selectedEvent.promoCodes : portalPromos;
-  const selectedPromo = availablePromos.find((p) => p.id === selectedCouponId) || null;
+  // const selectedPromo = availablePromos.find((p) => p.id === selectedCouponId) || null;
 
   // Reset selected coupon only while editing the form if previous coupon is no longer available
   useEffect(() => {
@@ -225,6 +230,55 @@ export function EventRegistrationPage() {
     return false;
   };
 
+  const handleSubmitRegistration = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setPortalError('');
+    setPortalInfo('');
+
+    const digits = phone.replace(/\D/g, '');
+    if (!selectedCouponId) {
+      setPortalError('Please select the winning promotional code.');
+      return;
+    }
+    if (!firstName.trim()) {
+      setPortalError('Please enter the first name.');
+      return;
+    }
+    if (digits.length < 10) {
+      setPortalError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setPortalError('Please enter a valid email address.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await submitEventRegistration(token, {
+        ...(selectedEventId ? { eventId: selectedEventId } : {}),
+        couponId: selectedCouponId,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        phone: digits.slice(-10),
+        email: email.trim().toLowerCase(),
+      });
+      setCompletedReg(res.registration);
+      setCopiedCode(false);
+      setStep('success');
+      // Refresh event slots/counts silently
+      loadAssignedEvents(token);
+    } catch (err: any) {
+      if (!handleSessionExpired(err)) {
+        setPortalError(err.message || 'Registration failed.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  /* OTP verification handlers preserved (commented out for direct submission)
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token) return;
@@ -308,7 +362,6 @@ export function EventRegistrationPage() {
       setCompletedReg(res.registration);
       setCopiedCode(false);
       setStep('success');
-      // Refresh event slots/counts silently
       loadAssignedEvents(token);
     } catch (err: any) {
       if (!handleSessionExpired(err)) {
@@ -318,6 +371,7 @@ export function EventRegistrationPage() {
       setSubmitting(false);
     }
   };
+  */
 
   const handleRetrySms = async () => {
     if (!token || !completedReg) return;
@@ -351,13 +405,9 @@ export function EventRegistrationPage() {
     setPhone('');
     setEmail('');
     setSelectedCouponId('');
-    setRegistrationId('');
-    setNormalizedPhone('');
-    setOtp('');
     setCompletedReg(null);
     setPortalError('');
     setPortalInfo('');
-    setResendCooldown(0);
     setStep('form');
   };
 
@@ -383,13 +433,13 @@ export function EventRegistrationPage() {
             <img
               src={logoImage}
               alt="Tobeque"
-              className="h-[18px] md:h-[22px] w-auto object-contain mx-auto mb-5"
+              className="h-[24px] sm:h-[28px] md:h-[32px] w-auto object-contain mx-auto mb-3.5"
               style={{ filter: 'brightness(0)' }}
             />
-            <h1 className="font-body-md text-xl sm:text-2xl md:text-3xl font-semibold text-[#831843] tracking-wide uppercase">
+            <h1 className="font-body-md text-xs sm:text-sm md:text-base font-medium text-[#9D4D70] tracking-[0.2em] uppercase">
               Event Manager Login
             </h1>
-            <p className="font-body-md text-xs sm:text-sm md:text-base text-[#9D4D70] mt-2 leading-relaxed">
+            <p className="font-body-md text-xs sm:text-sm text-[#9D4D70]/85 mt-1.5 leading-relaxed">
               Sign in to access Tobeque Event Registration.
             </p>
           </div>
@@ -475,11 +525,11 @@ export function EventRegistrationPage() {
             <img
               src={logoImage}
               alt="Tobeque"
-              className="h-[13px] sm:h-[15px] md:h-[18px] w-auto object-contain shrink-0"
+              className="h-[24px] sm:h-[28px] md:h-[34px] w-auto object-contain shrink-0"
               style={{ filter: 'brightness(0)' }}
             />
           </div>
-          <h1 className="font-body-md text-base sm:text-lg md:text-xl font-semibold text-[#831843] tracking-wide uppercase truncate">
+          <h1 className="font-body-md text-[9px] sm:text-[10px] font-normal text-[#9D4D70]/85 tracking-[0.22em] uppercase truncate">
             Event Registration
           </h1>
         </div>
@@ -551,9 +601,9 @@ export function EventRegistrationPage() {
 
             {/* STEP 1: Student Registration Form */}
             {step === 'form' && (
-              <form onSubmit={handleSendOtp} className="space-y-4">
-                <div className="border-b border-[#FBCFE8] pb-2.5">
-                  <h2 className="font-body-md text-base sm:text-lg md:text-xl font-semibold text-[#831843] tracking-wide">
+              <form onSubmit={handleSubmitRegistration} className="space-y-4">
+                <div className="border-b border-[#FBCFE8] pb-2">
+                  <h2 className="font-body-md text-sm sm:text-base md:text-lg font-medium text-[#831843] tracking-wide">
                     Register Student &amp; Assign Reward
                   </h2>
                 </div>
@@ -666,7 +716,7 @@ export function EventRegistrationPage() {
                       No eligible promotional offers are currently enabled for the event form. Enable &quot;Show on Event Registration Form&quot; in Admin Panel → Promo Codes.
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                       {availablePromos.map((promo) => {
                         const selected = selectedCouponId === promo.id;
                         return (
@@ -674,18 +724,18 @@ export function EventRegistrationPage() {
                             key={promo.id}
                             type="button"
                             onClick={() => setSelectedCouponId(promo.id)}
-                            className={`text-left min-h-[58px] md:min-h-[68px] p-3 md:p-4 border transition-colors cursor-pointer active:scale-[0.99] ${
+                            className={`min-w-0 text-left min-h-[54px] sm:min-h-[60px] md:min-h-[68px] p-2.5 sm:p-3 md:p-4 border transition-colors cursor-pointer active:scale-[0.99] ${
                               selected
                                 ? 'border-[#9D174D] bg-[#9D174D] text-white'
                                 : 'border-[#F9A8D4]/80 bg-[#FFF9FB] text-[#500724] hover:border-[#9D174D]'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-label-caps text-xs md:text-sm font-bold tracking-wider uppercase truncate">
+                            <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                              <span className="font-label-caps text-[11px] sm:text-xs md:text-sm font-bold tracking-wider uppercase truncate">
                                 {promo.code}
                               </span>
                               <span
-                                className={`shrink-0 font-label-caps text-[10px] md:text-xs font-bold px-2.5 py-0.5 uppercase ${
+                                className={`shrink-0 font-label-caps text-[9px] sm:text-[10px] md:text-xs font-bold px-1.5 sm:px-2.5 py-0.5 uppercase ${
                                   selected
                                     ? 'bg-white/20 text-white'
                                     : 'bg-[#FCE7F3] text-[#9D174D]'
@@ -695,7 +745,7 @@ export function EventRegistrationPage() {
                               </span>
                             </div>
                             <p
-                              className={`font-body-md text-[11px] md:text-xs mt-1 ${
+                              className={`font-body-md text-[10px] sm:text-[11px] md:text-xs mt-1 truncate ${
                                 selected ? 'text-white/85' : 'text-[#9D4D70]'
                               }`}
                             >
@@ -714,12 +764,12 @@ export function EventRegistrationPage() {
                   disabled={submitting || availablePromos.length === 0}
                   className="w-full min-h-[46px] md:min-h-[52px] bg-[#9D174D] hover:bg-[#831843] text-white py-3.5 font-label-caps text-xs md:text-sm font-bold uppercase tracking-[0.22em] transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  {submitting ? 'Sending OTP...' : 'Send OTP'}
+                  {submitting ? 'Submitting...' : 'Submit'}
                 </button>
               </form>
             )}
 
-            {/* STEP 2: OTP Verification */}
+            {/* STEP 2: OTP Verification (commented out for direct submission)
             {step === 'otp' && (
               <form onSubmit={handleVerifyOtp} className="space-y-4">
                 <div className="border-b border-[#FBCFE8] pb-3">
@@ -796,8 +846,9 @@ export function EventRegistrationPage() {
                 </div>
               </form>
             )}
+            */}
 
-            {/* STEP 3: Registration Success Screen */}
+            {/* Registration Success Screen */}
             {step === 'success' && completedReg && (
               <div className="space-y-6">
                 <div className="text-center border-b border-[#FBCFE8] pb-5 sm:pb-6">
@@ -808,7 +859,7 @@ export function EventRegistrationPage() {
                     Congratulations! Registration Completed Successfully.
                   </h2>
                   <p className="font-body-md text-xs sm:text-sm md:text-base text-[#9D4D70] mt-1.5 leading-relaxed">
-                    The shared promotional code has been assigned to the student&apos;s verified Tobeque account.
+                    The promotional code has been assigned to the customer&apos;s Tobeque account.
                   </p>
                 </div>
 
@@ -833,9 +884,15 @@ export function EventRegistrationPage() {
                   )}
                   <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
                     <span className="font-label-caps text-[10px] md:text-xs uppercase tracking-wider text-[#9D4D70]">
-                      Verified Mobile Number
+                      Mobile Number
                     </span>
                     <span className="font-semibold text-[#500724] sm:text-right">{completedReg.phone}</span>
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
+                    <span className="font-label-caps text-[10px] md:text-xs uppercase tracking-wider text-[#9D4D70]">
+                      Email Address
+                    </span>
+                    <span className="font-semibold text-[#500724] sm:text-right break-all">{completedReg.email}</span>
                   </div>
                   <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
                     <span className="font-label-caps text-[10px] md:text-xs uppercase tracking-wider text-[#9D4D70]">
@@ -894,6 +951,27 @@ export function EventRegistrationPage() {
                       )}
                     </div>
                   </div>
+                  {completedReg.emailStatus && (
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="font-label-caps text-[10px] md:text-xs uppercase tracking-wider text-[#9D4D70]">
+                        Confirmation Email
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 font-label-caps font-bold uppercase text-[10px] md:text-xs tracking-wider ${
+                          completedReg.emailStatus === 'sent'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {completedReg.emailStatus}
+                      </span>
+                    </div>
+                  )}
+                  {completedReg.emailError && completedReg.emailStatus !== 'sent' && (
+                    <p className="font-body-md text-[11px] md:text-xs text-amber-700 bg-amber-50 p-2.5 border border-amber-200">
+                      Email Notice: {completedReg.emailError}
+                    </p>
+                  )}
                   {completedReg.smsError && (
                     <p className="font-body-md text-[11px] md:text-xs text-amber-700 bg-amber-50 p-2.5 border border-amber-200">
                       SMS Notice: {completedReg.smsError}

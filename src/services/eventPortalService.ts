@@ -49,6 +49,8 @@ export interface EventRegistrationResult {
   assignmentStatus: string;
   smsStatus: string;
   smsError?: string;
+  emailStatus?: string;
+  emailError?: string;
 }
 
 export interface EventPortalData {
@@ -140,6 +142,31 @@ export async function fetchEventPortalData(token: string): Promise<EventPortalDa
 export async function fetchAssignedPortalEvents(token: string): Promise<PortalEvent[]> {
   const data = await fetchEventPortalData(token);
   return data.events;
+}
+
+export async function submitEventRegistration(
+  token: string,
+  payload: {
+    eventId?: string;
+    couponId: string;
+    firstName: string;
+    lastName?: string;
+    phone: string;
+    email: string;
+  }
+): Promise<{ registration: EventRegistrationResult; message: string }> {
+  return requestJson(
+    `${API_BASE}/registrations`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(payload)
+    },
+    'Failed to complete registration'
+  );
 }
 
 export async function sendRegistrationOtp(

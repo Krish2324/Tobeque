@@ -2,19 +2,25 @@
 const rawEnvUrl = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 const API_BASE = `${rawEnvUrl}/api/user-auth`;
 
+const createApiError = (status: number, message: string) => {
+  const err: any = new Error(message);
+  err.status = status;
+  return err;
+};
+
 const parseResponse = async (res: Response, defaultErrMsg: string) => {
   const text = await res.text();
   try {
     const data = JSON.parse(text);
     if (!res.ok || !data.success) {
-      throw new Error(data.error || data.message || defaultErrMsg);
+      throw createApiError(res.status, data.error || data.message || defaultErrMsg);
     }
     return data;
   } catch (err: any) {
     if (err.message && !err.message.includes('JSON') && !err.message.includes('SyntaxError')) {
       throw err;
     }
-    throw new Error(`Connection Error (${res.status}): Server endpoint not found or unreachable.`);
+    throw createApiError(res.status, `Connection Error (${res.status}): Server endpoint not found or unreachable.`);
   }
 };
 
@@ -181,9 +187,7 @@ export const createOrder = async (
     },
     body: JSON.stringify(orderData)
   });
-  const data = await res.json();
-  if (!data.success) throw new Error(data.error || 'Failed to create order');
-  return data;
+  return parseResponse(res, 'Failed to create order');
 };
 
 export const validateCouponAPI = async (code: string, cartTotal?: number, token?: string | null) => {
@@ -198,8 +202,7 @@ export const validateCouponAPI = async (code: string, cartTotal?: number, token?
     headers,
     body: JSON.stringify({ code, cartTotal })
   });
-  const data = await res.json();
-  if (!data.success) throw new Error(data.error || 'Invalid coupon code');
+  const data = await parseResponse(res, 'Invalid coupon code');
   return data.coupon;
 };
 
@@ -226,9 +229,7 @@ export const createRazorpayOrder = async (
     },
     body: JSON.stringify(orderData)
   });
-  const data = await res.json();
-  if (!data.success) throw new Error(data.error || 'Failed to initialize payment');
-  return data;
+  return parseResponse(res, 'Failed to initialize payment');
 };
 
 export const verifyRazorpayPayment = async (
@@ -243,7 +244,5 @@ export const verifyRazorpayPayment = async (
     },
     body: JSON.stringify(verifyData)
   });
-  const data = await res.json();
-  if (!data.success) throw new Error(data.error || 'Payment verification failed');
-  return data;
+  return parseResponse(res, 'Payment verification failed');
 };

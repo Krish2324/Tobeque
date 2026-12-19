@@ -371,10 +371,9 @@ export function CheckoutPage() {
   /* ─── Auth gate ─── */
   useEffect(() => {
     if (!isAuthenticated) {
-      openLoginModal(() => navigate('/checkout'));
-      navigate('/');
+      openLoginModal();
     }
-  }, [isAuthenticated, navigate, openLoginModal]);
+  }, [isAuthenticated, openLoginModal]);
 
 
   /* ─── Pincode lookup helper (via backend proxy, with direct API fallback) ─── */
@@ -633,7 +632,20 @@ export function CheckoutPage() {
       });
       setCouponInput('');
     } catch (err: any) {
-      setCouponError(err.message || 'Invalid coupon');
+      const msg = err?.message || 'Invalid coupon';
+      setCouponError(msg);
+      if (
+        err?.status === 401 ||
+        msg.toLowerCase().includes('log in') ||
+        msg.toLowerCase().includes('expired') ||
+        msg.toLowerCase().includes('not authorized')
+      ) {
+        if (token) {
+          setErrorMessage('Your session has expired. Please log in again.');
+          logout();
+        }
+        openLoginModal();
+      }
     } finally {
       setIsApplyingCoupon(false);
     }
@@ -642,7 +654,11 @@ export function CheckoutPage() {
   /* ─── Submit ─── */
   const handleCheckoutSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) return;
+    if (!token) {
+      setErrorMessage('Please log in with your mobile number to place an order.');
+      openLoginModal();
+      return;
+    }
 
     const billingAddressObj = {
       name: billingName,
@@ -912,10 +928,17 @@ export function CheckoutPage() {
     } catch (error: any) {
       setIsSubmittingOrder(false);
 
-      const errMsg = error.message || '';
-      if (errMsg.includes('token failed or expired') || errMsg.includes('Not authorized')) {
+      const errMsg = error?.message || '';
+      if (
+        error?.status === 401 ||
+        errMsg.includes('token failed or expired') ||
+        errMsg.includes('Not authorized') ||
+        errMsg.toLowerCase().includes('expired') ||
+        errMsg.toLowerCase().includes('log in')
+      ) {
         setErrorMessage('Your session has expired. Please log in again.');
         logout();
+        openLoginModal();
       } else {
         setErrorMessage(errMsg || 'An error occurred while placing the order.');
       }

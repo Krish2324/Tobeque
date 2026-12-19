@@ -26,7 +26,7 @@ export function CartDrawer() {
     applyCoupon,
     removeCoupon
   } = useCart();
-  const { isAuthenticated, openLoginModal, token } = useAuth();
+  const { isAuthenticated, openLoginModal, logout, token } = useAuth();
   const navigate = useNavigate();
   
   const [couponInput, setCouponInput] = useState('');
@@ -73,7 +73,17 @@ export function CartDrawer() {
       });
       setCouponInput('');
     } catch (err: any) {
-      setCouponError(err.message || 'Invalid coupon');
+      const msg = err?.message || 'Invalid coupon';
+      setCouponError(msg);
+      if (
+        err?.status === 401 ||
+        msg.toLowerCase().includes('log in') ||
+        msg.toLowerCase().includes('expired') ||
+        msg.toLowerCase().includes('not authorized')
+      ) {
+        if (token) logout();
+        openLoginModal();
+      }
     } finally {
       setIsApplyingCoupon(false);
     }

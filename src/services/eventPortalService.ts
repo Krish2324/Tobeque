@@ -59,6 +59,20 @@ export interface EventPortalData {
   canRegisterWithoutEvent: boolean;
 }
 
+export interface RegisteredCustomerLookup {
+  id: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  phoneVerified: boolean;
+  assignedCoupons: Array<{
+    couponId: string;
+    code: string;
+    status: string;
+  }>;
+}
+
 async function requestJson(url: string, options: RequestInit = {}, defaultErr = 'Request failed') {
   const res = await fetch(url, options);
   const text = await res.text();
@@ -144,6 +158,79 @@ export async function fetchAssignedPortalEvents(token: string): Promise<PortalEv
   return data.events;
 }
 
+export async function lookupRegisteredCustomer(
+  token: string,
+  phone: string
+): Promise<{ found: boolean; customer: RegisteredCustomerLookup }> {
+  return requestJson(
+    `${API_BASE}/customers/lookup`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ phone })
+    },
+    'Failed to verify registered phone number'
+  );
+}
+
+export async function sendRegisteredCustomerOtp(
+  token: string,
+  phone: string
+): Promise<{ challengeId: string; phone: string; message: string; resendCooldownSeconds: number }> {
+  return requestJson(
+    `${API_BASE}/customers/send-otp`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ phone })
+    },
+    'Failed to send OTP'
+  );
+}
+
+export async function resendRegisteredCustomerOtp(
+  token: string,
+  challengeId: string
+): Promise<{ message: string; resendCooldownSeconds: number }> {
+  return requestJson(
+    `${API_BASE}/customers/resend-otp`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ challengeId })
+    },
+    'Failed to resend OTP'
+  );
+}
+
+export async function verifyRegisteredCustomerOtp(
+  token: string,
+  challengeId: string,
+  otp: string
+): Promise<{ found: boolean; verificationToken?: string; customer: RegisteredCustomerLookup }> {
+  return requestJson(
+    `${API_BASE}/customers/verify-otp`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ challengeId, otp })
+    },
+    'Failed to verify OTP'
+  );
+}
+
 export async function submitEventRegistration(
   token: string,
   payload: {
@@ -153,6 +240,7 @@ export async function submitEventRegistration(
     lastName?: string;
     phone: string;
     email: string;
+    verificationToken?: string;
   }
 ): Promise<{ registration: EventRegistrationResult; message: string }> {
   return requestJson(

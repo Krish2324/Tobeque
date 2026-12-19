@@ -377,7 +377,7 @@ export function CheckoutPage() {
   }, [isAuthenticated, navigate, openLoginModal]);
 
 
-  /* ─── Pincode lookup helper ─── */
+  /* ─── Pincode lookup helper (via backend proxy, with direct API fallback) ─── */
   const lookupPincode = useCallback(
     async (
       pin: string,
@@ -394,23 +394,52 @@ export function CheckoutPage() {
       setLoading(true);
       setError?.('');
       try {
-        const res = await fetch(
-          `https://api.postalpincode.in/pincode/${pin}`
-        );
-        const json: PincodeApiResponse[] = await res.json();
-        const result = json[0];
-        if (result.Status === 'Success' && result.PostOffice?.length) {
-          setAreas(result.PostOffice);
-          // Pre-fill city & state from first entry
-          setCity(result.PostOffice[0].District);
-          setState(result.PostOffice[0].State);
+        let postOffices: PostOffice[] = [];
+        let notFound = false;
+        let resolvedFromBackend = false;
+
+        try {
+          const res = await fetch(`${API_BASE}/shipping/pincode/${pin}`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data && typeof data.success === 'boolean') {
+              resolvedFromBackend = true;
+              if (data.success && Array.isArray(data.postOffices) && data.postOffices.length > 0) {
+                postOffices = data.postOffices;
+              } else if (data.notFound) {
+                notFound = true;
+              }
+            }
+          }
+        } catch {
+          // Fall through to direct browser fallback if backend proxy is unavailable
+        }
+
+        if (!resolvedFromBackend) {
+          const directRes = await fetch(`https://api.postalpincode.in/pincode/${pin}`);
+          const json: PincodeApiResponse[] = await directRes.json();
+          const result = json?.[0];
+          if (result?.Status === 'Success' && result.PostOffice?.length) {
+            postOffices = result.PostOffice;
+          } else if (result?.Status === 'Error') {
+            notFound = true;
+          }
+        }
+
+        if (postOffices.length > 0) {
+          setAreas(postOffices);
+          setCity(postOffices[0].District);
+          setState(postOffices[0].State);
         } else {
           setAreas([]);
-          setError?.('No areas found for this pincode.');
+          if (notFound) {
+            setError?.('No areas found for this pincode.');
+          }
         }
       } catch {
         setAreas([]);
-        setError?.('Failed to fetch pincode data.');
+        // Allow manual City/State entry silently if third-party lookup is unreachable
+        setError?.('');
       } finally {
         setLoading(false);
       }

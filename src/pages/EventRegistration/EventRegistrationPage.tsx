@@ -8,6 +8,9 @@ import {
   fetchEventManagerMe,
   logoutEventManager,
   fetchEventPortalData,
+  sendRegisteredCustomerOtp,
+  resendRegisteredCustomerOtp,
+  verifyRegisteredCustomerOtp,
   submitEventRegistration,
   // OTP flow preserved (commented out for direct submission)
   // sendRegistrationOtp,
@@ -18,9 +21,10 @@ import {
   type PortalEvent,
   type PortalCoupon,
   type EventRegistrationResult,
+  type RegisteredCustomerLookup,
 } from '../../services/eventPortalService';
 
-type PortalStep = 'form' | 'success'; // 'form' | 'otp' | 'success' when OTP flow enabled
+type PortalStep = 'form' | 'lookup' | 'success'; // 'form' | 'otp' | 'success' when OTP flow enabled
 
 const EVENT_INPUT_BASE =
   'h-[46px] md:h-[50px] rounded-none border border-[#F9A8D4] bg-white px-3.5 font-body-md text-base text-[#500724] placeholder-[#C08497] placeholder:text-[13px] placeholder:font-normal placeholder:tracking-normal focus:outline-none focus:border-[#9D174D] transition-colors';
@@ -50,6 +54,14 @@ export function EventRegistrationPage() {
   const [email, setEmail] = useState('');
 
   const [step, setStep] = useState<PortalStep>('form');
+  const [lookupPhone, setLookupPhone] = useState('');
+  const [lookupChallengeId, setLookupChallengeId] = useState('');
+  const [lookupVerifiedPhone, setLookupVerifiedPhone] = useState('');
+  const [lookupOtp, setLookupOtp] = useState('');
+  const [lookupResendCooldown, setLookupResendCooldown] = useState(0);
+  const [lookingUp, setLookingUp] = useState(false);
+  const [verifiedCustomer, setVerifiedCustomer] = useState<RegisteredCustomerLookup | null>(null);
+  const [existingVerificationToken, setExistingVerificationToken] = useState('');
   /* OTP verification state preserved (commented out for direct submission)
   const [registrationId, setRegistrationId] = useState('');
   const [normalizedPhone, setNormalizedPhone] = useState('');
@@ -163,6 +175,15 @@ export function EventRegistrationPage() {
     return () => window.removeEventListener('focus', handleFocus);
   }, [token, manager, loadAssignedEvents]);
 
+  // Countdown timer for Already Registered User OTP resend
+  useEffect(() => {
+    if (lookupResendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setLookupResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lookupResendCooldown]);
+
   /* Countdown timer for OTP resend (commented out for direct submission)
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -216,6 +237,13 @@ export function EventRegistrationPage() {
     setManager(null);
     setToken(null);
     setEvents([]);
+    setVerifiedCustomer(null);
+    setExistingVerificationToken('');
+    setLookupPhone('');
+    setLookupChallengeId('');
+    setLookupVerifiedPhone('');
+    setLookupOtp('');
+    setLookupResendCooldown(0);
     setStep('form');
   };
 
@@ -228,6 +256,101 @@ export function EventRegistrationPage() {
       return true;
     }
     return false;
+  };
+
+  const handleOpenExistingUserLookup = () => {
+    setPortalError('');
+    setPortalInfo('');
+    setLookupPhone(phone.replace(/\D/g, '').slice(-10));
+    setLookupChallengeId('');
+    setLookupVerifiedPhone('');
+    setLookupOtp('');
+    setLookupResendCooldown(0);
+    setStep('lookup');
+  };
+
+  const handleSendExistingCustomerOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setPortalError('');
+    setPortalInfo('');
+
+    const digits = lookupPhone.replace(/\D/g, '');
+    if (digits.length < 10) {
+      setPortalError('Please enter a valid 10-digit registered mobile number.');
+      return;
+    }
+
+    setLookingUp(true);
+    try {
+      const res = await sendRegisteredCustomerOtp(token, digits.slice(-10));
+      setLookupChallengeId(res.challengeId);
+      setLookupVerifiedPhone(res.phone);
+      setLookupOtp('');
+      setLookupResendCooldown(res.resendCooldownSeconds || 30);
+    } catch (err: any) {
+      if (!handleSessionExpired(err)) {
+        setPortalError(err.message || 'No registered user found with this mobile number.');
+      }
+    } finally {
+      setLookingUp(false);
+    }
+  };
+
+  const handleResendExistingCustomerOtp = async () => {
+    if (!token || !lookupChallengeId || lookupResendCooldown > 0) return;
+    setLookingUp(true);
+    setPortalError('');
+    setPortalInfo('');
+    try {
+      const res = await resendRegisteredCustomerOtp(token, lookupChallengeId);
+      setLookupResendCooldown(res.resendCooldownSeconds || 30);
+      setPortalInfo('A new 6-digit OTP has been sent.');
+    } catch (err: any) {
+      if (!handleSessionExpired(err)) {
+        setPortalError(err.message || 'Failed to resend OTP.');
+      }
+    } finally {
+      setLookingUp(false);
+    }
+  };
+
+  const handleVerifyExistingCustomerOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !lookupChallengeId) return;
+    setPortalError('');
+    setPortalInfo('');
+
+    if (!lookupOtp.trim() || lookupOtp.trim().length < 6) {
+      setPortalError('Please enter the 6-digit OTP sent to the registered mobile number.');
+      return;
+    }
+
+    setLookingUp(true);
+    try {
+      const res = await verifyRegisteredCustomerOtp(token, lookupChallengeId, lookupOtp.trim());
+      const cust = res.customer;
+      const phone10 = String(cust.phone || lookupPhone).replace(/\D/g, '').slice(-10);
+
+      setVerifiedCustomer(cust);
+      setExistingVerificationToken(res.verificationToken || '');
+      setFirstName(cust.firstName || '');
+      setLastName(cust.lastName || '');
+      setPhone(phone10);
+      setEmail(cust.email || '');
+      setSelectedCouponId('');
+      setLookupChallengeId('');
+      setLookupVerifiedPhone('');
+      setLookupOtp('');
+      setLookupResendCooldown(0);
+      setStep('form');
+    } catch (err: any) {
+      if (!handleSessionExpired(err)) {
+        setPortalError(err.message || 'OTP verification failed.');
+      }
+    } finally {
+      setLookingUp(false);
+    }
   };
 
   const handleSubmitRegistration = async (e: React.FormEvent) => {
@@ -263,8 +386,11 @@ export function EventRegistrationPage() {
         lastName: lastName.trim(),
         phone: digits.slice(-10),
         email: email.trim().toLowerCase(),
+        ...(verifiedCustomer && existingVerificationToken ? { verificationToken: existingVerificationToken } : {}),
       });
       setCompletedReg(res.registration);
+      setVerifiedCustomer(null);
+      setExistingVerificationToken('');
       setCopiedCode(false);
       setStep('success');
       // Refresh event slots/counts silently
@@ -405,6 +531,9 @@ export function EventRegistrationPage() {
     setPhone('');
     setEmail('');
     setSelectedCouponId('');
+    setVerifiedCustomer(null);
+    setExistingVerificationToken('');
+    setLookupPhone('');
     setCompletedReg(null);
     setPortalError('');
     setPortalInfo('');
@@ -589,8 +718,17 @@ export function EventRegistrationPage() {
         ) : (
           <div className="bg-white border border-[#F9A8D4]/80 shadow-[0_12px_36px_rgba(157,23,77,0.08)] p-4 sm:p-6 md:p-7">
             {portalError && (
-              <div className="mb-4 p-3 md:p-3.5 bg-red-50 border border-red-200 text-red-700 font-body-md text-xs md:text-sm leading-relaxed">
-                {portalError}
+              <div className="mb-4 p-3 md:p-3.5 bg-red-50 border border-red-200 text-red-700 font-body-md text-xs md:text-sm leading-relaxed space-y-2">
+                <p>{portalError}</p>
+                {step === 'form' && portalError.includes('Already Registered User') && (
+                  <button
+                    type="button"
+                    onClick={handleOpenExistingUserLookup}
+                    className="inline-flex items-center font-label-caps text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[#9D174D] hover:text-[#831843] underline cursor-pointer"
+                  >
+                    Go to Already Registered User →
+                  </button>
+                )}
               </div>
             )}
             {portalInfo && (
@@ -599,14 +737,186 @@ export function EventRegistrationPage() {
               </div>
             )}
 
+            {/* Lookup Existing Registered User by Phone + OTP Verification */}
+            {step === 'lookup' && !lookupChallengeId && (
+              <form onSubmit={handleSendExistingCustomerOtp} className="space-y-4">
+                <div className="border-b border-[#FBCFE8] pb-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-body-md text-sm sm:text-base md:text-lg font-medium text-[#831843] tracking-wide">
+                      Verify Already Registered User
+                    </h2>
+                    <p className="font-body-md text-[11px] sm:text-xs text-[#9D4D70] mt-0.5">
+                      Enter the registered mobile number to send an OTP and load their account details.
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="lookup-phone"
+                    className="block font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-[0.18em] text-[#9D4D70] mb-1.5"
+                  >
+                    Registered Mobile Number *
+                  </label>
+                  <div className="flex w-full">
+                    <span className="inline-flex items-center justify-center shrink-0 h-[46px] md:h-[50px] px-3.5 border border-r-0 border-[#F9A8D4] bg-[#FDF2F8] font-label-caps text-xs md:text-sm font-semibold text-[#831843]">
+                      +91
+                    </span>
+                    <input
+                      id="lookup-phone"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      maxLength={10}
+                      required
+                      autoFocus
+                      value={lookupPhone}
+                      onChange={(e) => setLookupPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      placeholder="10-digit mobile number"
+                      className={`min-w-0 flex-1 ${EVENT_INPUT_BASE}`}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                  <button
+                    type="submit"
+                    disabled={lookingUp}
+                    className="flex-1 min-h-[46px] md:min-h-[52px] bg-[#9D174D] hover:bg-[#831843] text-white py-3 font-label-caps text-xs md:text-sm font-bold uppercase tracking-[0.2em] transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {lookingUp ? 'Sending OTP...' : 'Send OTP'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPortalError('');
+                      setPortalInfo('');
+                      setStep('form');
+                    }}
+                    className="sm:w-auto min-h-[46px] md:min-h-[52px] border border-[#F9A8D4] bg-[#FFF9FB] hover:border-[#9D174D] text-[#831843] px-5 py-3 font-label-caps text-xs font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer"
+                  >
+                    Back
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {step === 'lookup' && lookupChallengeId && (
+              <form onSubmit={handleVerifyExistingCustomerOtp} className="space-y-4">
+                <div className="border-b border-[#FBCFE8] pb-2.5">
+                  <h2 className="font-body-md text-sm sm:text-base md:text-lg font-medium text-[#831843] tracking-wide">
+                    Enter Verification OTP
+                  </h2>
+                  <p className="font-body-md text-[11px] sm:text-xs text-[#9D4D70] mt-0.5 leading-relaxed">
+                    Enter the 6-digit OTP sent to <strong className="text-[#500724] whitespace-nowrap">{lookupVerifiedPhone}</strong> to load user details.
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="lookup-otp"
+                    className="block font-label-caps text-[10px] md:text-xs font-bold uppercase tracking-[0.18em] text-[#9D4D70] mb-1.5"
+                  >
+                    6-Digit OTP *
+                  </label>
+                  <input
+                    id="lookup-otp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    required
+                    autoFocus
+                    value={lookupOtp}
+                    onChange={(e) => setLookupOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="Enter 6-digit OTP"
+                    className={`w-full text-center font-bold tracking-[0.25em] sm:tracking-[0.35em] ${EVENT_INPUT_BASE} !text-lg sm:!text-xl placeholder:!text-[13px] placeholder:!font-normal placeholder:!tracking-normal`}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={lookingUp}
+                  className="w-full min-h-[46px] md:min-h-[52px] bg-[#9D174D] hover:bg-[#831843] text-white py-3 font-label-caps text-xs md:text-sm font-bold uppercase tracking-[0.2em] transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  {lookingUp ? 'Verifying OTP...' : 'Verify OTP & Load User Details'}
+                </button>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1 font-body-md text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLookupChallengeId('');
+                      setLookupVerifiedPhone('');
+                      setLookupOtp('');
+                      setLookupResendCooldown(0);
+                      setPortalError('');
+                      setPortalInfo('');
+                    }}
+                    className="min-h-[36px] py-1.5 font-label-caps text-[11px] uppercase tracking-wider text-[#9D4D70] hover:text-[#831843] underline cursor-pointer"
+                  >
+                    ← Change Number
+                  </button>
+                  <button
+                    type="button"
+                    disabled={lookupResendCooldown > 0 || lookingUp}
+                    onClick={handleResendExistingCustomerOtp}
+                    className="min-h-[36px] py-1.5 font-label-caps text-[11px] font-bold uppercase tracking-wider text-[#9D174D] disabled:text-[#C08497] cursor-pointer"
+                  >
+                    {lookupResendCooldown > 0 ? `Resend OTP in ${lookupResendCooldown}s` : 'Resend OTP'}
+                  </button>
+                </div>
+              </form>
+            )}
+
             {/* STEP 1: Student Registration Form */}
             {step === 'form' && (
               <form onSubmit={handleSubmitRegistration} className="space-y-4">
-                <div className="border-b border-[#FBCFE8] pb-2">
+                <div className="border-b border-[#FBCFE8] pb-2.5 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-body-md text-sm sm:text-base md:text-lg font-medium text-[#831843] tracking-wide">
-                    Register Student &amp; Assign Reward
+                    {verifiedCustomer ? 'Existing User Details & Assign Reward' : 'Register Student & Assign Reward'}
                   </h2>
+                  <button
+                    type="button"
+                    onClick={handleOpenExistingUserLookup}
+                    className="px-3.5 py-1.5 border border-[#9D174D] bg-white hover:bg-[#9D174D] text-[#9D174D] hover:text-white font-label-caps text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer shrink-0"
+                  >
+                    Already Registered User
+                  </button>
                 </div>
+
+                {verifiedCustomer && (
+                  <div className="p-3 bg-[#FDF2F8] border border-[#F9A8D4] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#831843]">
+                        ✓ Verified Registered User: {[verifiedCustomer.firstName, verifiedCustomer.lastName].filter(Boolean).join(' ') || verifiedCustomer.phone} ({verifiedCustomer.phone})
+                      </p>
+                      {verifiedCustomer.assignedCoupons.length > 0 && (
+                        <p className="text-[11px] text-[#9D4D70] mt-0.5">
+                          Existing Promo Codes:{' '}
+                          {verifiedCustomer.assignedCoupons
+                            .map((ac) => `${ac.code} (${ac.status})`)
+                            .join(', ')}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVerifiedCustomer(null);
+                        setExistingVerificationToken('');
+                        setFirstName('');
+                        setLastName('');
+                        setPhone('');
+                        setEmail('');
+                        setSelectedCouponId('');
+                      }}
+                      className="font-label-caps text-[10px] font-bold uppercase tracking-wider text-[#9D174D] hover:text-[#831843] underline cursor-pointer shrink-0"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
 
                 {/* First Name & Last Name */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
@@ -719,6 +1029,11 @@ export function EventRegistrationPage() {
                     <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                       {availablePromos.map((promo) => {
                         const selected = selectedCouponId === promo.id;
+                        const assignedCount = verifiedCustomer
+                          ? verifiedCustomer.assignedCoupons.filter(
+                              (ac) => ac.couponId === promo.id || ac.code === promo.code
+                            ).length
+                          : 0;
                         return (
                           <button
                             key={promo.id}
@@ -733,6 +1048,7 @@ export function EventRegistrationPage() {
                             <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                               <span className="font-label-caps text-[11px] sm:text-xs md:text-sm font-bold tracking-wider uppercase truncate">
                                 {promo.code}
+                                {assignedCount > 0 ? ` (×${assignedCount})` : ''}
                               </span>
                               <span
                                 className={`shrink-0 font-label-caps text-[9px] sm:text-[10px] md:text-xs font-bold px-1.5 sm:px-2.5 py-0.5 uppercase ${

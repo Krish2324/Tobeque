@@ -320,10 +320,18 @@ export function HomePage() {
                 />
               );
             })()}
-            <div className="absolute inset-0 bg-primary/30 mix-blend-multiply pointer-events-none" />
+            {heroBannerData?.showOpacity !== false && (
+              <div className="absolute inset-0 bg-primary/30 mix-blend-multiply pointer-events-none" />
+            )}
 
             {/* Overlay Text Content */}
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-t from-black/60 via-transparent to-black/20 pointer-events-none">
+            <div
+              className={`absolute inset-0 flex flex-col items-center justify-center text-center p-6 pointer-events-none ${
+                heroBannerData?.showOpacity !== false
+                  ? 'bg-gradient-to-t from-black/60 via-transparent to-black/20'
+                  : ''
+              }`}
+            >
               {heroBannerData?.title && (
                 <h1 className="text-4xl md:text-6xl font-light text-white mb-4 tracking-widest drop-shadow-lg pointer-events-auto">
                   {heroBannerData.title}
@@ -592,10 +600,18 @@ export function HomePage() {
                   />
                 );
               })()}
-              <div className="absolute inset-0 bg-primary/20 mix-blend-multiply pointer-events-none" />
+              {Boolean(bottomBannerData?.showOpacity) && (
+                <div className="absolute inset-0 bg-primary/20 mix-blend-multiply pointer-events-none" />
+              )}
 
               {/* Overlay Text Content */}
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-t from-black/50 via-transparent to-black/10 pointer-events-none">
+              <div
+                className={`absolute inset-0 flex flex-col items-center justify-center text-center p-6 pointer-events-none ${
+                  bottomBannerData?.showOpacity
+                    ? 'bg-gradient-to-t from-black/50 via-transparent to-black/10'
+                    : ''
+                }`}
+              >
                 {bottomBannerData?.title && (
                   <h2 className="text-3xl md:text-5xl font-light text-white mb-2 tracking-widest drop-shadow-lg pointer-events-auto">
                     {bottomBannerData.title}
